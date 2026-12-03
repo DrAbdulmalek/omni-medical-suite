@@ -17,7 +17,7 @@
 
 | الأولوية | العنصر | الإصدار المستهدف |
 |---------|--------|------------------|
-| P3-1 | توصيل `engine_router.py` بـ `log_decision()` (آخر موقع قرار غير مُTool) | v1.1.1 |
+| P3-1 | ✅ تم (الخيار أ) — `_select_ocr_result` هو المحدد القانوني؛ الفجوات G1–G3 مغلقة والاختبارات مضافة (انظر PR: feat/p31-option-a) | v1.1.1 |
 | P3-2 | HF Space live URL smoke (HTTP 200 + فحص endpoint) | v1.1.1 |
 | P3-3 | خط أساس لأداء الانحدار (P95 latency) لـ OCR + field extraction | v1.2.0 |
 | P3-4 | ترحيل ملفات LFS القديمة (`git lfs migrate import`) | v1.2.0 (منسق) |
