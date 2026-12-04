@@ -8,8 +8,7 @@ The canonical Gradio/HF production path is implemented through:
 
 ```text
 input image
-  → hf-space/app.py / hf-space/app_core.py
-  → app/services/ocr_service.py
+  → hf-space/app.py (thin loader) → hf-space/app_core.py
       → image preprocessing
       → PaddleOCR / Tesseract execution
       → _auto_correct_ocr()
@@ -20,7 +19,7 @@ input image
       → structured response
 ```
 
-`hf-space/app_core.py` mirrors the canonical correction implementation and is kept synchronized by `scripts/sync-hf-space.sh` and the HF Space drift gate.
+`hf-space/app_core.py` is a self-contained implementation of the path above — it does **not** import `app/services/ocr_service.py`. `app/services/ocr_service.py` provides the same helpers as the canonical service for the local HITL app (`app/gradio_full_hitl.py`). The two implementations are kept aligned on the drift-checked knobs (PaddleOCR/ImagePreprocessor kwargs, Tesseract calls, `OCR_CORRECTIONS`) by `scripts/check_hf_space_drift.py` and the HF Space drift gate.
 
 ## OCR components
 
@@ -56,7 +55,7 @@ The 159k-scale generated glossary artifact is not a runtime OCR replacement map.
 
 ## Decision logging
 
-`app.core.decision_log.log_decision()` is implemented and used by `packages/core/engine_router.py`. The production OCR path must be treated separately until an explicit integration is implemented and covered by an end-to-end test.
+`app.core.decision_log.log_decision()` is implemented and used by `packages/core/engine_router.py` and by the production selectors. P3-1 (Option A, owner decision 2026-12-03): `_select_ocr_result()` in `hf-space/app_core.py` remains the canonical production selector; `EngineRouter` is an advisory/offline selector (used by benchmarks and tooling) and is **not** invoked by any request path. P3-1 is satisfied by PR #99 plus the gaps closed in `feat/p31-option-a`: an end-to-end audit test proving a `full_process()` call emits exactly one `engine_selection` record (`tests/test_p31_production_engine_audit.py`), log assertions for `EngineRouter.select()` (`tests/test_engine_router.py`), and the same metadata-only audit record in the local HITL app (`app/gradio_full_hitl.py`).
 
 ### Issue #94 — Production engine-selection decision logging
 
@@ -71,6 +70,8 @@ Key points:
 - A reproducible benchmark is at `scripts/benchmarks/benchmark_production_ocr_selection.py`. It measures the pure selection helper with deterministic mocked outputs — it does **not** fabricate PaddleOCR/Tesseract inference numbers.
 
 This is intentional until a separate architecture decision changes the selector to `EngineRouter` or another component.
+
+P3-1 (Option A, decided 2026-12-03, implemented in `feat/p31-option-a`): the selector stays `_select_ocr_result()` — no behavior change. Making `EngineRouter` the canonical pre-selector would change OCR results (with the default `balanced` profile it recommends EasyOCR first for Arabic, which the HF Space path cannot run) and therefore needs its own design and benchmark; it is deferred, not part of v1.1.1.
 
 ## Performance
 

@@ -209,6 +209,50 @@ def full_process(image):
         paddle_usable = paddle_status == "ok" and len(paddle_text.strip()) > 5
         tesseract_usable = tess_status == "ok" and bool(tesseract_text.strip())
 
+        # P3-1 (Option A): audit the engine-selection decision, mirroring
+        # the HF Space path (hf-space/app_core.py::_select_ocr_result).
+        # Metadata only — no OCR text is ever logged. This does not change
+        # which engine's text is used; it only records the choice. Placed
+        # here (before the branch) so all three outcomes — paddle,
+        # tesseract, and both-failed (which returns early below) — are
+        # audited exactly once.
+        _paddle_len = len(paddle_text.strip()) if paddle_text else 0
+        _tess_len = len(tesseract_text.strip()) if tesseract_text else 0
+        if paddle_usable:
+            _hitl_outcome = ["PaddleOCR"]
+            _hitl_reasons = [f"PaddleOCR produced usable text ({_paddle_len} chars > 5 threshold)"]
+            _hitl_skipped = ["Tesseract"] if tesseract_usable else []
+        elif tesseract_usable:
+            _hitl_outcome = ["Tesseract"]
+            _hitl_reasons = [
+                f"PaddleOCR output insufficient ({_paddle_len} chars <= 5 threshold); Tesseract selected"
+                if _paddle_len > 0
+                else "PaddleOCR unavailable/insufficient output; Tesseract selected"
+            ]
+            _hitl_skipped = ["PaddleOCR"]
+        else:
+            _hitl_outcome = []
+            _hitl_reasons = ["No OCR engine produced text"]
+            _hitl_skipped = ["PaddleOCR", "Tesseract"]
+        try:
+            from app.core.decision_log import log_decision
+
+            log_decision(
+                decision="engine_selection",
+                outcome=_hitl_outcome,
+                reasons=_hitl_reasons,
+                inputs={
+                    "paddle_available": bool(paddle_text and paddle_text.strip()),
+                    "paddle_text_length": _paddle_len,
+                    "tesseract_available": bool(tesseract_text and tesseract_text.strip()),
+                    "tesseract_text_length": _tess_len,
+                    "selection_rule": "paddle if paddle_text.strip() len > 5 else tesseract",
+                },
+                skipped=_hitl_skipped or None,
+            )
+        except Exception as e:  # never break OCR for logging
+            logger.debug("engine_selection decision log failed (non-fatal): %s", e)
+
         if paddle_usable:
             raw_text = paddle_text
             ocr_status["selected_engine"] = "paddle"
