@@ -139,28 +139,28 @@ class TestHitlFullProcessEmitsEngineSelectionAudit:
 
     def test_hitl_paddle_selected_end_to_end(self):
         import app.services.ocr_service as ocr_service
-        import gradio_full_hitl
+        import app.gradio_full_hitl as hitl
 
         buf = _capture_decision_logs()
         try:
             with (
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_preprocess_image",
                     return_value=(_fake_image(), ["test"]),
                 ),
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_run_paddle_ocr",
                     return_value=("مرحبا بالعالم هذا نص طويل", [{"confidence": 0.95}], "ok"),
                 ),
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_run_tesseract",
                     return_value=("short fallback", 0.80, "ok"),
                 ),
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_auto_correct_ocr_with_status",
                     return_value=("مرحبا بالعالم هذا نص طويل", [], False),
                 ),
@@ -168,7 +168,7 @@ class TestHitlFullProcessEmitsEngineSelectionAudit:
                 patch("app.services.review_service.get_proofreader", return_value=None),
                 patch("app.services.review_service.get_ner", return_value=None),
             ):
-                result = gradio_full_hitl.full_process(_fake_image())
+                result = hitl.full_process(_fake_image())
         finally:
             logging.getLogger("app.decision_log").handlers.clear()
 
@@ -185,28 +185,28 @@ class TestHitlFullProcessEmitsEngineSelectionAudit:
 
     def test_hitl_tesseract_fallback_end_to_end(self):
         import app.services.ocr_service as ocr_service
-        import gradio_full_hitl
+        import app.gradio_full_hitl as hitl
 
         buf = _capture_decision_logs()
         try:
             with (
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_preprocess_image",
                     return_value=(_fake_image(), ["test"]),
                 ),
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_run_paddle_ocr",
                     return_value=("abc", [{"confidence": 0.5}], "ok"),
                 ),
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_run_tesseract",
                     return_value=("هذا النص من tesseract", 0.85, "ok"),
                 ),
                 patch.object(
-                    gradio_full_hitl,
+                    hitl,
                     "_auto_correct_ocr_with_status",
                     return_value=("هذا النص من tesseract", [], False),
                 ),
@@ -214,7 +214,7 @@ class TestHitlFullProcessEmitsEngineSelectionAudit:
                 patch("app.services.review_service.get_proofreader", return_value=None),
                 patch("app.services.review_service.get_ner", return_value=None),
             ):
-                result = gradio_full_hitl.full_process(_fake_image())
+                result = hitl.full_process(_fake_image())
         finally:
             logging.getLogger("app.decision_log").handlers.clear()
 
