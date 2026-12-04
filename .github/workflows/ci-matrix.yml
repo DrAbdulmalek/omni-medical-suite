@@ -82,7 +82,7 @@ jobs:
   hf-space-smoke:
     name: HF Space Docker build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -107,7 +107,7 @@ jobs:
           load: true
           tags: omni-medical-hf:ci
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=min
       - name: Verify built image metadata and runtime contract
         run: |
           docker image inspect omni-medical-hf:ci >/dev/null
