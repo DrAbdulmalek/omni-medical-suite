@@ -17,7 +17,7 @@ _ALLOWED_CATEGORIES = {
     "procedure", "imaging", "surgery", "general_medical", "other",
 }
 _DOSE_OR_NUMBER_RE = re.compile(
-    r"(?<!\w)\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|kg|ml|mL|l|iu|unit|units|%|mm|cm|mEq)\b",
+    r"(?<!\w)\d+(?:[.,٫٬]\d+)?\s*(?:mg|mcg|g|kg|ml|l|iu|unit|units|mm|cm|mEq|%|ملغ|مغ|ميكروغرام|غرام|غ|كغ|مل|لتر|وحدة|وحدات|مكغ)(?!\w)",
     re.IGNORECASE,
 )
 _CONTACT_RE = re.compile(
