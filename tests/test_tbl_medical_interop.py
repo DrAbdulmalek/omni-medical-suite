@@ -56,6 +56,8 @@ def test_conflicting_approved_pairs_block_entire_export():
 @pytest.mark.parametrize("source,target", [
     ("5 mg", "٥ ملغ"), ("dose 10ml", "جرعة"), ("patient@example.org", "مريض"),
     ("without fever", "دون حمى"), ("لا", "no"),
+    ("5%", "five percent"), ("5 mg", "five milligrams"),
+    ("0.9%", "saline"), ("5 mg", "dose"),
 ])
 def test_blocks_dose_contact_and_negation_terms(source, target):
     with pytest.raises(GlossaryValidationError):
