@@ -11,13 +11,12 @@ installed under AGPL-3.0.
 ## What this bridge provides
 
 - Converts locally supplied JSON records into TBL's documented glossary JSON:
-  \`name\`, \`source_lang\`, \`target_lang\`, and \`terms[{source,target,category}]\`.
-- Exports only records with \`status=trusted\`, \`evidence_type=explicit_translation\`,
-  \`validation.human_validated=true\`, and \`validation.semantic_validated=true\`.
+  `name`, `source_lang`, `target_lang`, and `terms[{source,target,category}]`.
+- Exports only records with `status=trusted`, `evidence_type=explicit_translation`,
+  `validation.human_validated=true`, and `validation.semantic_validated=true`.
 - Skips candidate and legacy records without explicit review metadata.
 - Blocks conflicting approved translations; identical pairs are deduplicated.
-- Blocks contact details, URLs, numeric dose/unit expressions, and standalone
-  negation terms from glossary injection.
+- Blocks contact details, URLs, numeric dose/unit expressions, and negation-bearing phrases from glossary injection.
 - Refuses to overwrite existing glossary or translation output files.
 - Produces a reviewable CLI argument vector but never starts a subprocess and
   never accepts or handles provider API keys.
@@ -48,7 +47,7 @@ local Ollama setup, its CLI accepts:
       -sl English -tl Arabic --provider ollama -m qwen3:14b \
       --glossary /path/to/private-output/medical-en-ar.json
 
-The helper \`build_tbl_cli_args()\` constructs this argument vector for review
+The helper `build_tbl_cli_args()` constructs this argument vector for review
 after validating the paths, model name, local provider, and non-existing output.
 It does not execute it. The default workflow permits only local Ollama. A cloud
 provider must be a separate explicit data-transfer decision and is not enabled
