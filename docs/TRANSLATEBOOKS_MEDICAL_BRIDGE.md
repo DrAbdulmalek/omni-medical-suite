@@ -1,0 +1,85 @@
+# TranslateBooksWithLLMs medical translation bridge
+
+## Purpose
+
+This optional bridge connects Omni Medical Suite's reviewed bilingual terminology
+to [TranslateBooksWithLLMs](https://github.com/hydropix/TranslateBooksWithLLMs)
+(TBL), a separate long-document translation application. It does not vendor,
+import, install, or execute TBL. Omni remains MIT; TBL remains separately
+installed under AGPL-3.0.
+
+## What this bridge provides
+
+- Converts locally supplied JSON records into TBL's documented glossary JSON:
+  \`name\`, \`source_lang\`, \`target_lang\`, and \`terms[{source,target,category}]\`.
+- Exports only records with \`status=trusted\`, \`evidence_type=explicit_translation\`,
+  \`validation.human_validated=true\`, and \`validation.semantic_validated=true\`.
+- Skips candidate and legacy records without explicit review metadata.
+- Blocks conflicting approved translations; identical pairs are deduplicated.
+- Blocks contact details, URLs, numeric dose/unit expressions, and standalone
+  negation terms from glossary injection.
+- Refuses to overwrite existing glossary or translation output files.
+- Produces a reviewable CLI argument vector but never starts a subprocess and
+  never accepts or handles provider API keys.
+
+## Build a reviewed glossary
+
+Prepare a local JSON file containing records with the required approval fields.
+The file and generated glossary remain local; do not commit either if they
+contain copyrighted source material, private clinical text, or patient data.
+
+    python -m packages.medical.tbl_interop \
+      --input /path/to/reviewed-medical-terms.json \
+      --output /path/to/private-output/medical-en-ar.json \
+      --name "Omni Medical EN-AR" \
+      --source-lang English --target-lang Arabic
+
+Review the JSON before using it. The exporter deliberately does not infer
+approval from confidence scores or from the presence of a term in an existing
+dictionary. Existing Omni dictionaries have different semantic roles and
+must not automatically be promoted to a trusted translation glossary.
+
+## Translate with TBL
+
+Install and run TBL separately according to its upstream documentation. For a
+local Ollama setup, its CLI accepts:
+
+    python translate.py -i /path/to/book.epub -o /path/to/book-ar.epub \
+      -sl English -tl Arabic --provider ollama -m qwen3:14b \
+      --glossary /path/to/private-output/medical-en-ar.json
+
+The helper \`build_tbl_cli_args()\` constructs this argument vector for review
+after validating the paths, model name, local provider, and non-existing output.
+It does not execute it. The default workflow permits only local Ollama. A cloud
+provider must be a separate explicit data-transfer decision and is not enabled
+by this bridge.
+
+## Medical safety requirements
+
+- Never use TBL's automatic unreviewed glossary mode for clinical material.
+- Treat extracted/LLM-proposed terms as candidates until independent human and
+  semantic review is complete.
+- Do not use glossary injection to rewrite whole clinical sentences.
+- Keep drug strengths, dose values, concentrations, units, frequencies,
+  negations, and patient-specific statements out of reusable glossary entries.
+- Have a qualified medical translator review anatomy, diagnoses, procedures,
+  drug names, dose/route/frequency, units, abbreviations, and negation.
+- TBL supports text PDFs only; scanned PDFs require OCR first. Preserve the OCR
+  source and compare output structure; do not assume original PDF pagination
+  or layout is retained.
+- Never send identifiable patient documents or copyrighted source books to a
+  cloud provider without authorization and an explicit transfer decision.
+
+## License boundary
+
+TBL is AGPL-3.0. This bridge is a clean-room implementation of the documented
+glossary interchange shape and does not copy upstream source or prompts. Keep
+TBL separate. Review AGPL obligations before modifying, hosting, or combining
+it into a distributed/network service. This is a technical note, not legal advice.
+
+## Limitations
+
+This PR does not provide a book translation engine, OCR, document checkpointing,
+a web UI, direct dictionary database integration, or automated import of TBL
+corrections into Omni. Those require separate reviewed work. No real medical
+document or glossary was processed by the CI tests.
