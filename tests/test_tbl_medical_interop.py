@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from packages.medical.tbl_interop import (
+    GlossaryValidationError,
+    build_tbl_cli_args,
+    build_tbl_glossary,
+    write_tbl_glossary,
+)
+
+
+def row(**updates):
+    item = {
+        "id": "term-001",
+        "source_term": "femoral neck",
+        "target_term": "عنق الفخذ",
+        "category": "anatomy",
+        "status": "trusted",
+        "evidence_type": "explicit_translation",
+        "validation": {"human_validated": True, "semantic_validated": True},
+    }
+    item.update(updates)
+    return item
+
+
+def test_exports_only_human_and_semantically_validated_pairs():
+    payload, stats = build_tbl_glossary([
+        row(),
+        row(id="candidate", source_term="heart", target_term="القلب", status="candidate"),
+        row(id="legacy", source_term="lung", target_term="الرئة", validation={}),
+        row(id="definition", evidence_type="definition_or_context"),
+    ])
+    assert payload["terms"] == [{
+        "source": "femoral neck", "target": "عنق الفخذ", "category": "anatomy"
+    }]
+    assert stats["skipped_unapproved"] == 3
+
+
+def test_identical_approved_pairs_are_deduplicated():
+    payload, stats = build_tbl_glossary([
+        row(), row(id="term-002", source_term="Femoral Neck")
+    ])
+    assert len(payload["terms"]) == 1
+    assert stats["duplicates"] == 1
+
+
+def test_conflicting_approved_pairs_block_entire_export():
+    with pytest.raises(GlossaryValidationError, match="Conflicting approved"):
+        build_tbl_glossary([row(), row(id="term-002", target_term="رأس الفخذ")])
+
+
+@pytest.mark.parametrize("source,target", [
+    ("5 mg", "٥ ملغ"), ("dose 10ml", "جرعة"), ("patient@example.org", "مريض"),
+    ("without fever", "دون حمى"), ("لا", "no"),
+])
+def test_blocks_dose_contact_and_negation_terms(source, target):
+    with pytest.raises(GlossaryValidationError):
+        build_tbl_glossary([row(source_term=source, target_term=target)])
+
+
+def test_unknown_category_is_normalized_to_other():
+    payload, _ = build_tbl_glossary([row(category="untrusted-category")])
+    assert payload["terms"][0]["category"] == "other"
+
+
+def test_output_creation_never_overwrites(tmp_path: Path):
+    target = tmp_path / "glossary.json"
+    target.write_text("keep", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        write_tbl_glossary({"terms": []}, target)
+    assert target.read_text(encoding="utf-8") == "keep"
+
+
+def test_cli_args_are_local_and_do_not_accept_cloud_provider(tmp_path: Path):
+    source = tmp_path / "source.epub"
+    glossary = tmp_path / "glossary.json"
+    output = tmp_path / "translated.epub"
+    source.write_bytes(b"synthetic")
+    glossary.write_text('{"terms":[]}', encoding="utf-8")
+    args = build_tbl_cli_args(
+        input_path=source, output_path=output, glossary_path=glossary,
+        model="qwen3:14b",
+    )
+    assert "--provider" in args and args[args.index("--provider") + 1] == "ollama"
+    assert "--glossary" in args
+    with pytest.raises(GlossaryValidationError, match="local Ollama"):
+        build_tbl_cli_args(
+            input_path=source, output_path=output, glossary_path=glossary,
+            model="gpt", provider="openai",
+        )
+
+
+def test_cli_args_refuse_existing_output(tmp_path: Path):
+    source, glossary, output = (tmp_path / "in.txt", tmp_path / "glossary.json", tmp_path / "out.txt")
+    source.write_text("synthetic", encoding="utf-8")
+    glossary.write_text("{}", encoding="utf-8")
+    output.write_text("preserve", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        build_tbl_cli_args(
+            input_path=source, output_path=output, glossary_path=glossary, model="qwen3:14b"
+        )
