@@ -25,7 +25,10 @@ _CONTACT_RE = re.compile(
     r"(?:[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|https?://|www\.)",
     re.IGNORECASE,
 )
-_NEGATION_TERMS = {"no", "not", "without", "لا", "لم", "لن", "ليس", "ليست", "غير", "بدون"}
+_NEGATION_RE = re.compile(
+    r"\\b(?:no|not|without)\\b|(?:^|\\s)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون)(?:\\s|$)",
+    re.IGNORECASE,
+)
 
 
 class GlossaryValidationError(ValueError):
@@ -59,7 +62,7 @@ def _validate_term(source: str, target: str, category: str) -> tuple[str, str, s
         raise GlossaryValidationError("Contact details and URLs are not valid medical glossary terms.")
     if _DOSE_OR_NUMBER_RE.search(source) or _DOSE_OR_NUMBER_RE.search(target):
         raise GlossaryValidationError("Numeric dose/unit expressions are blocked from glossary export.")
-    if source.casefold() in _NEGATION_TERMS or target.casefold() in _NEGATION_TERMS:
+    if _NEGATION_RE.search(source) or _NEGATION_RE.search(target):
         raise GlossaryValidationError("Negation terms must not be injected as glossary replacements.")
     if category not in _ALLOWED_CATEGORIES:
         category = "other"
