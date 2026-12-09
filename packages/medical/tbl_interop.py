@@ -16,7 +16,6 @@ _ALLOWED_CATEGORIES = {
     "anatomy", "orthopedics", "pharmacology", "pathology", "diagnosis",
     "procedure", "imaging", "surgery", "general_medical", "other",
 }
-_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 _DOSE_OR_NUMBER_RE = re.compile(
     r"(?<!\w)\d+(?:[.,]\d+)?\s*(?:mg|mcg|g|kg|ml|mL|l|iu|unit|units|%|mm|cm|mEq)\b",
     re.IGNORECASE,
@@ -26,7 +25,7 @@ _CONTACT_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATION_RE = re.compile(
-    r"\\b(?:no|not|without)\\b|(?:^|\\s)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون)(?:\\s|$)",
+    r"\b(?:no|not|without)\b|(?:^|\s)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون)(?:\s|$)",
     re.IGNORECASE,
 )
 
