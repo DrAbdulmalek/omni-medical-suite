@@ -88,6 +88,11 @@ def test_cli_args_are_local_and_do_not_accept_cloud_provider(tmp_path: Path):
         input_path=source, output_path=output, glossary_path=glossary,
         model="qwen3:14b",
     )
+    assert args[args.index("-i") + 1] == str(source)
+    assert args[args.index("-o") + 1] == str(output)
+    assert args[args.index("-sl") + 1] == "English"
+    assert args[args.index("-tl") + 1] == "Arabic"
+    assert args[args.index("-m") + 1] == "qwen3:14b"
     assert "--provider" in args and args[args.index("--provider") + 1] == "ollama"
     assert "--glossary" in args
     with pytest.raises(GlossaryValidationError, match="local Ollama"):
