@@ -150,12 +150,12 @@ def build_tbl_cli_args(
         raise GlossaryValidationError("An explicit local model name is required.")
     return [
         "python", "translate.py",
-        "--input", str(input_path),
-        "--output", str(output_path),
-        "--source_lang", source_lang,
-        "--target_lang", target_lang,
+        "-i", str(input_path),
+        "-o", str(output_path),
+        "-sl", source_lang,
+        "-tl", target_lang,
         "--provider", "ollama",
-        "--model", model,
+        "-m", model,
         "--glossary", str(glossary_path),
     ]
 
