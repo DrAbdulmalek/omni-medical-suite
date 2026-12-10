@@ -25,7 +25,7 @@ _CONTACT_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATION_RE = re.compile(
-    r"\b(?:no|not|without)\b|(?:^|\s)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون)(?:\s|$)",
+    r"\b(?:no|not|without)\b|(?<!\w)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون)(?!\w)",
     re.IGNORECASE,
 )
 
