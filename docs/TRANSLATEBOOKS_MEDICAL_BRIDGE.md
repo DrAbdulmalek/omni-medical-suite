@@ -82,3 +82,29 @@ This PR does not provide a book translation engine, OCR, document checkpointing,
 a web UI, direct dictionary database integration, or automated import of TBL
 corrections into Omni. Those require separate reviewed work. No real medical
 document or glossary was processed by the CI tests.
+
+
+## Local checkpoint and recovery contract
+
+Omni provides \`packages.medical.tbl_job_checkpoint.TranslationJobCheckpoint\`
+as a local adapter primitive. The caller supplies a stable ordered chunk plan,
+the source file, the exact glossary file, and the selected local model id.
+Each completed chunk is persisted with an output digest using atomic replacement.
+A resumed job verifies source, glossary, model, and chunk-plan hashes before it
+returns completed chunk indexes. It refuses changed inputs, corrupted state,
+conflicting replay, and concurrent conflicting writes. A checkpoint may contain
+translated text; store it only in a private local job directory and never commit
+it. A stale lock file is intentionally not auto-deleted: inspect it before
+manual recovery. This primitive is not a claim that the separate upstream TBL
+runtime has been wired to call it; the TBL adapter hook still requires an
+upstream-compatible integration smoke test.
+
+## Specialty TM and dictionary suggestions
+
+\`packages.medical.tbl_medical_context.collect_exact_review_candidates()\`
+collects exact EN→AR suggestions from Omni's specialty translation memory and
+bilingual dictionary router. Results are marked \`candidate\`, retain provenance,
+and have both validation flags false. They are not exported to the TBL glossary.
+Only after an independent human and semantic review changes the source record
+to the established trusted schema can the existing glossary exporter include it.
+No sentence substring replacement or automatic trust promotion is performed.
