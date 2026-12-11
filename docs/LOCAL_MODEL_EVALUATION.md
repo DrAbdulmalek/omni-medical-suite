@@ -18,7 +18,7 @@ All values are estimates, not measured requirements.
 ## Ollama probe
 
 `probe_ollama()` performs a read-only `GET /api/tags` only against IPv4/IPv6
-loopback or `localhost`. Wildcard, LAN, public, credential-bearing, HTTPS,
+literal loopback IP addresses (`127.0.0.1` or `::1`). Hostnames including `localhost` are rejected. Wildcard, LAN, public, credential-bearing, HTTPS,
 and path-bearing URLs are rejected before a request is made. It never pulls a
 model or starts a service.
 
