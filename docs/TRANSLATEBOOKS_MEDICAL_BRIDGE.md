@@ -120,3 +120,19 @@ and have both validation flags false. They are not exported to the TBL glossary.
 Only after an independent human and semantic review changes the source record
 to the established trusted schema can the existing glossary exporter include it.
 No sentence substring replacement or automatic trust promotion is performed.
+
+
+## Integrated per-book medical context preparation
+
+The helper `packages.medical.tbl_book_workflow.prepare_tbl_book_context()`
+prepares a reviewable TBL CLI argument vector for one book. It exports only
+already-approved trusted term rows to the TBL glossary and collects exact
+specialty TM/dictionary matches into a separate review-candidate list. The
+candidate list is not written into the glossary and is not automatically
+injected into the book job. A reviewer must independently validate and promote
+a suggestion before a later export. The helper refuses existing glossary/output
+files and does not execute TBL or manage its internal chunk loop.
+
+The Omni checkpoint primitive remains separately testable. Its state is not
+represented as an upstream TBL checkpoint, and no claim of real TBL runtime
+resume compatibility is made until an external TBL smoke test is run.
