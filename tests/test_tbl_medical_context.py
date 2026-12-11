@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from packages.medical.tbl_medical_context import collect_exact_review_candidates
-from packages.medical.tbl_interop import build_tbl_glossary, GlossaryValidationError
+from packages.medical.tbl_interop import build_tbl_glossary
 from packages.medical.translation_memory import ExactTranslationMemory
 
 
