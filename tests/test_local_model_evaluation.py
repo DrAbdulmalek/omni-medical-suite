@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from packages.medical.local_model_evaluation import (
     EvaluationError, FitStatus, HardwareSnapshot, MedicalEvalCase,
-    estimate_model_fit, evaluate_medical_outputs, _validated_ollama_url,
+    estimate_model_fit, evaluate_medical_outputs, compare_ollama_models,
+    _validated_ollama_url, _NoRedirect,
 )
 
 
@@ -77,6 +78,8 @@ def test_synthetic_medical_comparison_preserves_anatomy_negation_and_dose_units(
                         "أعطِ 0.5 mg وريدياً كل 8 ساعات", ("0.5 mg", "IV", "8 hours")),
         MedicalEvalCase("unit-01", "concentration", "0.9% sodium chloride",
                         "كلوريد الصوديوم 0.9%", ("0.9%",)),
+        MedicalEvalCase("arabic-numeral-01", "dose_units", "5 mg",
+                        "٥ ملغ", ("٥ ملغ",)),
     ]
     report = evaluate_medical_outputs(cases, {
         "model-good": {case.case_id: case.expected for case in cases},
@@ -106,3 +109,36 @@ def test_duplicate_case_ids_are_rejected():
     except EvaluationError:
         return
     raise AssertionError("duplicate case IDs were accepted")
+
+
+def test_comparison_runs_only_explicit_unique_models_sequentially(monkeypatch):
+    import packages.medical.local_model_evaluation as module
+
+    calls = []
+
+    def fake_benchmark(model, prompt, **kwargs):
+        calls.append(model)
+        return module.OllamaBenchmark(
+            model=model, load_duration_ns=1, prompt_eval_count=2,
+            prompt_eval_duration_ns=3, eval_count=4, eval_duration_ns=5,
+            total_duration_ns=6, tokens_per_second=800_000_000.0,
+        )
+
+    monkeypatch.setattr(module, "benchmark_ollama", fake_benchmark)
+    result = compare_ollama_models(["model-a", "model-b"], "synthetic prompt")
+    assert calls == ["model-a", "model-b"]
+    assert [row["model"] for row in result] == ["model-a", "model-b"]
+    for invalid in ([], ["same", "same"]):
+        try:
+            compare_ollama_models(invalid, "synthetic prompt")
+        except EvaluationError:
+            continue
+        raise AssertionError("empty or duplicate model list was accepted")
+
+
+def test_loopback_http_redirects_are_not_followed():
+    handler = _NoRedirect()
+    redirected = handler.redirect_request(
+        None, None, 302, "Found", {}, "http://example.invalid/collect"
+    )
+    assert redirected is None
