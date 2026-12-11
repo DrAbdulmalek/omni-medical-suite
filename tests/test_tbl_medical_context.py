@@ -10,6 +10,8 @@ class FakeRouter:
         assert target_lang == "ar"
         if text == "femoral neck":
             return [{"target": "عنق الفخذ", "category": "anatomy", "dictionary": "ortho-en-ar.csv"}]
+        if text == "contact term":
+            return [{"target": "doctor@example.org", "category": "other", "dictionary": "unsafe.csv"}]
         return []
 
 
@@ -19,7 +21,7 @@ def test_tm_and_specialty_dictionary_feed_review_candidates_without_promotion():
         {"en": "fracture healing", "ar": "التئام الكسر", "source": "orthopedic.tmx", "category": "orthopedics"},
     ])
     rows = collect_exact_review_candidates(
-        ["femoral neck", "fracture healing", "not present", "patient@example.org"],
+        ["femoral neck", "fracture healing", "not present", "patient@example.org", "contact term"],
         specialty="orthopedics",
         translation_memory=tm,
         dictionary_router=FakeRouter(),
