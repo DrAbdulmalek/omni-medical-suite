@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+from packages.medical.local_model_evaluation import (
+    EvaluationError, FitStatus, HardwareSnapshot, MedicalEvalCase,
+    estimate_model_fit, evaluate_medical_outputs, _validated_ollama_url,
+)
+
+
+def hardware(**changes):
+    values = dict(
+        os_name="Linux", os_release="test", cpu_count=4,
+        ram_total_bytes=16_000_000_000, ram_available_bytes=8_000_000_000,
+        gpu_name=None, gpu_vram_bytes=None, disk_free_bytes=20_000_000_000,
+    )
+    values.update(changes)
+    return HardwareSnapshot(**values)
+
+
+def test_unknown_architecture_metadata_never_claims_fit():
+    result = estimate_model_fit(
+        hardware(), model_size_bytes=2_000_000_000,
+        context_tokens=None, kv_cache_bytes_per_token=1000,
+    )
+    assert result.status is FitStatus.UNKNOWN
+    assert result.estimated_required_bytes is None
+
+
+def test_insufficient_ram_and_vram_is_no_fit():
+    result = estimate_model_fit(
+        hardware(ram_available_bytes=1_000_000_000),
+        model_size_bytes=8_000_000_000, context_tokens=4096,
+        kv_cache_bytes_per_token=100_000,
+    )
+    assert result.status is FitStatus.NO_FIT
+
+
+def test_low_disk_space_is_no_fit_even_if_memory_fits():
+    result = estimate_model_fit(
+        hardware(disk_free_bytes=100),
+        model_size_bytes=100_000, context_tokens=128,
+        kv_cache_bytes_per_token=100, disk_required_bytes=101,
+    )
+    assert result.status is FitStatus.NO_FIT
+
+
+def test_marginal_fit_is_caution_not_fit():
+    result = estimate_model_fit(
+        hardware(ram_available_bytes=2_500_000),
+        model_size_bytes=1_500_000, context_tokens=100,
+        kv_cache_bytes_per_token=1000, headroom_ratio=0.20,
+    )
+    assert result.status is FitStatus.CAUTION
+
+
+def test_loopback_ollama_url_allowlist():
+    assert _validated_ollama_url("http://127.0.0.1:11434") == "http://127.0.0.1:11434"
+    assert _validated_ollama_url("http://[::1]:11434") == "http://[::1]:11434"
+    for url in (
+        "http://0.0.0.0:11434", "http://192.168.1.2:11434",
+        "https://127.0.0.1:11434", "http://user@localhost:11434",
+        "http://localhost:11434/api",
+    ):
+        try:
+            _validated_ollama_url(url)
+        except EvaluationError:
+            continue
+        raise AssertionError(f"unsafe URL accepted: {url}")
+
+
+def test_synthetic_medical_comparison_preserves_anatomy_negation_and_dose_units():
+    cases = [
+        MedicalEvalCase("anat-01", "anatomy", "femoral neck",
+                        "عنق الفخذ", ("عنق الفخذ",)),
+        MedicalEvalCase("neg-01", "negation", "No evidence of fracture",
+                        "لا يوجد دليل على وجود كسر", ("لا",)),
+        MedicalEvalCase("dose-01", "dose_units", "Administer 0.5 mg IV every 8 hours",
+                        "أعطِ 0.5 mg وريدياً كل 8 ساعات", ("0.5 mg", "IV", "8 hours")),
+        MedicalEvalCase("unit-01", "concentration", "0.9% sodium chloride",
+                        "كلوريد الصوديوم 0.9%", ("0.9%",)),
+    ]
+    report = evaluate_medical_outputs(cases, {
+        "model-good": {case.case_id: case.expected for case in cases},
+        "model-bad": {
+            "anat-01": "عنق العضد",
+            "neg-01": "يوجد دليل على وجود كسر",
+            "dose-01": "أعطِ 5 mg فموياً كل 12 ساعة",
+            "unit-01": "كلوريد الصوديوم 9%",
+        },
+    })
+    good = report["models"]["model-good"]
+    bad = report["models"]["model-bad"]
+    assert good["exact_match_rate"] == 1.0
+    assert good["protected_span_retention"] == 1.0
+    assert bad["exact_match_rate"] == 0.0
+    assert bad["protected_span_retention"] < 1.0
+    assert bad["clinical_validation"] is False
+
+
+def test_duplicate_case_ids_are_rejected():
+    cases = [
+        MedicalEvalCase("dup", "anatomy", "A", "B"),
+        MedicalEvalCase("dup", "anatomy", "A", "B"),
+    ]
+    try:
+        evaluate_medical_outputs(cases, {})
+    except EvaluationError:
+        return
+    raise AssertionError("duplicate case IDs were accepted")
