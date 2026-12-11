@@ -216,3 +216,49 @@ def test_malformed_checkpoint_json_is_rejected_without_reinitializing(tmp_path):
             model="model", chunks=chunks,
         )
     assert path.read_text(encoding="utf-8") == "{not-json"
+
+
+def test_checkpoint_path_cannot_overwrite_source_or_glossary(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    source_before = source.read_bytes()
+    glossary_before = glossary.read_bytes()
+    with pytest.raises(CheckpointError, match="must not overwrite"):
+        TranslationJobCheckpoint.create(
+            source, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+        )
+    with pytest.raises(CheckpointError, match="must not overwrite"):
+        TranslationJobCheckpoint.create(
+            glossary, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+        )
+    assert source.read_bytes() == source_before
+    assert glossary.read_bytes() == glossary_before
+
+
+def test_checkpoint_rejects_non_integer_chunk_indexes_and_non_string_source(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    job = TranslationJobCheckpoint.create(
+        tmp_path / "job.json", input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    for index in (True, 0.0, "0"):
+        with pytest.raises(CheckpointError, match="integer"):
+            job.record_chunk(index, chunks[0], "ترجمة اصطناعية")
+    with pytest.raises(CheckpointError, match="Source chunk"):
+        job.record_chunk(0, None, "ترجمة اصطناعية")
+    assert job.completed_indices() == set()
+
+
+def test_resume_rejects_inconsistent_running_status_with_all_chunks(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    job.record_chunk(0, chunks[0], "ترجمة أولى")
+    job.record_chunk(1, chunks[1], "ترجمة ثانية")
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["status"] = "running"
+    path.write_text(json.dumps(state), encoding="utf-8")
+    with pytest.raises(CheckpointError, match="unexpectedly contains every chunk"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+        )
