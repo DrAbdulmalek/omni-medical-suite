@@ -86,7 +86,7 @@ def test_loopback_ollama_url_requires_literal_loopback_ip():
     for url in (
         "http://0.0.0.0:11434", "http://192.168.1.2:11434",
         "https://127.0.0.1:11434", "http://localhost:11434",
-        "http://example.com:11434", "http://127.0.0.1:99999",
+        "http://example.com:11434", "http://127.0.0.1:0", "http://127.0.0.1:99999",
         "http://127.0.0.1:0", "http://127.0.0.2:11434",
         "http://127.0.0.1:11434/api", "http://user@127.0.0.1:11434",
     ):
@@ -291,3 +291,13 @@ def test_end_to_end_synthetic_model_evaluation_is_opt_in_and_does_not_return_out
         "source" not in row and "output" not in row
         for model in report["models"].values() for row in model["cases"]
     )
+
+
+def test_unknown_disk_capacity_is_caution_when_disk_requirement_is_declared():
+    result = estimate_model_fit(
+        hardware(disk_free_bytes=None),
+        model_size_bytes=1_000_000, context_tokens=100,
+        kv_cache_bytes_per_token=1000, disk_required_bytes=1_000_000,
+    )
+    assert result.status is FitStatus.CAUTION
+    assert any("disk space is unknown" in warning for warning in result.warnings)
