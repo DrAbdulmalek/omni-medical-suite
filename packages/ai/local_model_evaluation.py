@@ -21,6 +21,15 @@ from urllib.parse import urlsplit
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,127}$")
 
 
+def _valid_safety_fraction(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and 0 <= value < 1
+    )
+
+
 def valid_model_identifier(value: str) -> bool:
     return isinstance(value, str) and ".." not in value and bool(_MODEL_ID_RE.fullmatch(value))
 
@@ -81,7 +90,7 @@ def estimate_model_fit(
     available = hardware.get("ram_available_bytes")
     if not all(type(v) is int and v > 0 for v in (size, kv_per_token, context, available)):
         return {"status": "UNKNOWN", "reason": "missing_or_invalid_weights_kv_context_or_available_ram"}
-    if not 0 <= safety_fraction < 1:
+    if not _valid_safety_fraction(safety_fraction):
         return {"status": "UNKNOWN", "reason": "invalid_safety_fraction"}
     ratio = metadata.get("runtime_overhead_ratio", 0.20)
     if not isinstance(ratio, (int, float)) or isinstance(ratio, bool) or not math.isfinite(ratio) or ratio < 0 or ratio > 5:
@@ -245,7 +254,7 @@ def suggest_safe_context_length(
     if (not all(type(value) is int and value > 0 for value in (size, kv_per_token, available, maximum_context_cap, model_context_limit))
             or not isinstance(ratio, (int, float)) or isinstance(ratio, bool)
             or not math.isfinite(ratio) or ratio < 0 or ratio > 5
-            or not 0 <= safety_fraction < 1):
+            or not _valid_safety_fraction(safety_fraction)):
         return {"status": "UNKNOWN", "reason": "missing_or_invalid_context_metadata"}
     usable = int(available * (1 - safety_fraction))
     base_required = size + int(size * ratio)
