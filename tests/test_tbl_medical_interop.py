@@ -8,6 +8,7 @@ import pytest
 from packages.medical.tbl_interop import (
     GlossaryValidationError,
     build_tbl_cli_args,
+    build_tbl_resume_args,
     build_tbl_glossary,
     write_tbl_glossary,
 )
@@ -112,3 +113,15 @@ def test_cli_args_refuse_existing_output(tmp_path: Path):
         build_tbl_cli_args(
             input_path=source, output_path=output, glossary_path=glossary, model="qwen3:14b"
         )
+
+
+def test_tbl_native_resume_command_is_built_without_execution():
+    assert build_tbl_resume_args("cli_1a2b3c4d") == [
+        "python", "translate.py", "--resume", "cli_1a2b3c4d"
+    ]
+
+
+@pytest.mark.parametrize("resume_id", ["", "../cli_12345678", "cli_abc;rm -rf /", "cli_" + "a" * 65])
+def test_tbl_native_resume_rejects_malformed_job_identifiers(resume_id):
+    with pytest.raises(GlossaryValidationError, match="resume"):
+        build_tbl_resume_args(resume_id)
