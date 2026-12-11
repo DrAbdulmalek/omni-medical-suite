@@ -52,6 +52,25 @@ def test_resume_rejects_changed_input_glossary_model_or_chunk_plan(tmp_path):
         )
 
 
+def test_identical_chunk_replay_is_idempotent_and_incomplete_assembly_is_blocked(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    job = TranslationJobCheckpoint.create(
+        tmp_path / "job.json", input_path=source, glossary_path=glossary,
+        model="model", chunks=chunks,
+    )
+    with pytest.raises(CheckpointError, match="incomplete"):
+        job.assemble()
+    job.record_chunk(0, chunks[0], "ترجمة ثابتة")
+    before = job.path.read_bytes()
+    job.record_chunk(0, chunks[0], "ترجمة ثابتة")
+    assert job.completed_indices() == {0}
+    assert job.path.read_bytes() != b""
+    assert TranslationJobCheckpoint.resume(
+        job.path, input_path=source, glossary_path=glossary,
+        model="model", chunks=chunks,
+    ).completed_indices() == {0}
+
+
 def test_checkpoint_rejects_out_of_plan_and_conflicting_replay(tmp_path):
     source, glossary, chunks = _inputs(tmp_path)
     job = TranslationJobCheckpoint.create(
