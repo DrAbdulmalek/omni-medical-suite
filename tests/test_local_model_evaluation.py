@@ -13,6 +13,7 @@ from packages.ai.local_model_evaluation import (
     valid_model_identifier,
     require_explicit_download_approval,
     create_loopback_ollama_generator,
+    suggest_safe_context_length,
 )
 
 
@@ -130,3 +131,22 @@ def test_loopback_ollama_generator_rejects_remote_endpoint_and_bad_model():
         create_loopback_ollama_generator("qwen3:14b", "http://10.0.0.2:11434")
     with pytest.raises(ValueError):
         create_loopback_ollama_generator("../bad")
+
+
+def test_safe_context_estimate_accounts_for_kv_cache_and_headroom():
+    result = suggest_safe_context_length(
+        {"weights_bytes": 400, "kv_cache_bytes_per_token": 2, "runtime_overhead_ratio": 0.25},
+        {"ram_available_bytes": 1000},
+        safety_fraction=0.2,
+    )
+    assert result["status"] == "ESTIMATE"
+    assert result["suggested_context_length"] == 150
+    assert result["automatic_context_change"] is False
+
+
+def test_safe_context_estimate_fails_closed_when_memory_is_insufficient():
+    result = suggest_safe_context_length(
+        {"weights_bytes": 900, "kv_cache_bytes_per_token": 100},
+        {"ram_available_bytes": 1000},
+    )
+    assert result["status"] == "NO_FIT"
