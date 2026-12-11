@@ -45,12 +45,14 @@ def prepare_tbl_book_context(
     """Build trusted glossary + separate review queue; never executes TBL."""
     if not input_path.is_file():
         raise FileNotFoundError(f"Book input does not exist: {input_path}")
-    if not isinstance(model, str) or not _MODEL_ID_RE.fullmatch(model):
+    if not isinstance(model, str) or ".." in model or not _MODEL_ID_RE.fullmatch(model):
         raise GlossaryValidationError("A valid explicit local model identifier is required.")
     if output_path.exists():
         raise FileExistsError(f"Refusing to overwrite translated book: {output_path}")
     if glossary_path.exists():
         raise FileExistsError(f"Refusing to overwrite glossary: {glossary_path}")
+    if output_path.resolve() == glossary_path.resolve():
+        raise GlossaryValidationError("Glossary and translated output paths must be different.")
     router = dictionary_router or SpecialtyDictionaryRouter(specialty)
     tm = translation_memory or ExactTranslationMemory.from_specialty(specialty)
     candidates = collect_exact_review_candidates(
