@@ -380,8 +380,15 @@ def evaluate_ollama_medical_cases(
     for model in models:
         model_outputs: dict[str, str] = {}
         for case in cases:
+            prompt = (
+                "Translate the following English medical text into Arabic. "
+                "Preserve anatomy, negation, all numbers, decimal separators, "
+                "drug strengths, units, concentrations, routes, and frequencies. "
+                "Return only the Arabic translation.\\n\\n"
+                f"TEXT:\\n{case.source}"
+            )
             payload, _elapsed = _generate_ollama(
-                model, case.source, base_url=base_url, timeout=timeout
+                model, prompt, base_url=base_url, timeout=timeout
             )
             model_outputs[case.case_id] = payload["response"]
         outputs_by_model[model] = model_outputs
