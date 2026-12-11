@@ -208,9 +208,11 @@ def test_model_comparison_is_explicit_sequential_and_requires_consent(monkeypatc
         compare_ollama_models(["model-a"], "synthetic prompt")
     with pytest.raises(PermissionError):
         compare_ollama_models(["model-a"], "synthetic prompt", consent=True)
+    with pytest.raises(PermissionError):
+        compare_ollama_models(["model-a"], "synthetic prompt", consent=True, local_model_confirmed=True)
     result = compare_ollama_models(
         ["model-a", "model-b"], "synthetic prompt",
-        consent=True, local_model_confirmed=True,
+        consent=True, local_model_confirmed=True, synthetic_data_confirmed=True,
     )
     assert calls == ["model-a", "model-b"]
     assert [row["model"] for row in result] == ["model-a", "model-b"]
@@ -282,9 +284,11 @@ def test_benchmark_requires_consent_and_uses_measured_token_metrics(monkeypatch)
         benchmark_ollama("synthetic-model", "synthetic prompt")
     with pytest.raises(PermissionError):
         benchmark_ollama("synthetic-model", "synthetic prompt", consent=True)
+    with pytest.raises(PermissionError):
+        benchmark_ollama("synthetic-model", "synthetic prompt", consent=True, local_model_confirmed=True)
     result = benchmark_ollama(
         "synthetic-model", "synthetic prompt",
-        consent=True, local_model_confirmed=True,
+        consent=True, local_model_confirmed=True, synthetic_data_confirmed=True,
     )
     assert calls == [(
         "http://127.0.0.1:11434/api/generate", 120.0,
@@ -322,12 +326,14 @@ def test_end_to_end_synthetic_model_evaluation_is_opt_in_and_does_not_return_out
 
     report = evaluate_ollama_medical_cases(
         cases, ["model-good", "model-bad"],
-        consent=True, local_model_confirmed=True,
+        consent=True, local_model_confirmed=True, synthetic_data_confirmed=True,
     )
     assert len(calls) == 4
     assert report["execution"] == "explicit_opt_in_local_loopback_only"
     assert report["generated_text_persisted"] is False
     assert report["models"]["model-good"]["exact_match_rate"] == 1.0
+    assert report["models"]["model-good"]["category_metrics"]["anatomy"]["exact_match_rate"] == 1.0
+    assert report["models"]["model-good"]["category_metrics"]["negation"]["exact_match_rate"] == 1.0
     assert report["models"]["model-bad"]["exact_match_rate"] == 0.5
     assert all(
         "source" not in row and "output" not in row
