@@ -11,13 +11,12 @@ import platform
 import re
 import shutil
 import time
+import http.client
+import json
+import math
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
-from urllib.request import urlopen
-import json
-import math
-import http.client
 
 
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,127}$")
