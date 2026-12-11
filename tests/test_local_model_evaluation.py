@@ -83,6 +83,8 @@ def test_ollama_probe_reads_only_loopback_tags():
 def test_benchmark_requires_explicit_opt_in_and_reports_measured_rate():
     with pytest.raises(PermissionError):
         run_opt_in_benchmark(lambda prompt: "output", "synthetic prompt", generated_tokens=5)
+    with pytest.raises(ValueError):
+        run_opt_in_benchmark(lambda prompt: "output", "synthetic prompt", generated_tokens=True, consent=True)
     result = run_opt_in_benchmark(
         lambda prompt: "synthetic output", "synthetic prompt",
         generated_tokens=5, consent=True,
