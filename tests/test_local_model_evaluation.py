@@ -133,7 +133,7 @@ def test_comparison_runs_only_explicit_unique_models_sequentially(monkeypatch):
     assert [row["model"] for row in result] == ["model-a", "model-b"]
     for invalid in ([], ["same", "same"]):
         try:
-            compare_ollama_models(invalid, "synthetic prompt")
+            compare_ollama_models(invalid, "synthetic prompt", consent=True)
         except EvaluationError:
             continue
         raise AssertionError("empty or duplicate model list was accepted")
