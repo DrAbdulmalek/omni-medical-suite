@@ -148,7 +148,7 @@ def build_tbl_cli_args(
             raise FileNotFoundError(f"{label} file does not exist: {path}")
     if output_path.exists():
         raise FileExistsError(f"Refusing to overwrite output: {output_path}")
-    if not isinstance(model, str) or not _MODEL_ID_RE.fullmatch(model):
+    if not isinstance(model, str) or ".." in model or not _MODEL_ID_RE.fullmatch(model):
         raise GlossaryValidationError("A valid explicit local model identifier is required.")
     for label, language in (("source", source_lang), ("target", target_lang)):
         if (not isinstance(language, str) or not language.strip() or language.startswith("-")
@@ -156,8 +156,8 @@ def build_tbl_cli_args(
             raise GlossaryValidationError(f"Invalid {label} language label.")
     return [
         "python", "translate.py",
-        "-i", str(input_path),
-        "-o", str(output_path),
+        "-i", str(input_path.resolve()),
+        "-o", str(output_path.resolve()),
         "-sl", source_lang,
         "-tl", target_lang,
         "--provider", "ollama",
