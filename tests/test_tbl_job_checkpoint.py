@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from packages.medical.tbl_job_checkpoint import CheckpointError, TranslationJobCheckpoint
+
+
+def _inputs(tmp_path: Path):
+    source = tmp_path / "synthetic-book.txt"
+    glossary = tmp_path / "synthetic-glossary.json"
+    source.write_text("synthetic chapter one\nsynthetic chapter two", encoding="utf-8")
+    glossary.write_text('{"terms":[{"source":"femoral neck","target":"عنق الفخذ"}]}', encoding="utf-8")
+    return source, glossary, ["synthetic chapter one", "synthetic chapter two"]
+
+
+def test_resume_skips_completed_chunks_and_recovers_after_interruption(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.checkpoint.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="synthetic-local-model", chunks=chunks
+    )
+    job.record_chunk(0, chunks[0], "الفصل الاصطناعي الأول")
+
+    resumed = TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary, model="synthetic-local-model", chunks=chunks
+    )
+    assert resumed.completed_indices() == {0}
+    resumed.record_chunk(1, chunks[1], "الفصل الاصطناعي الثاني")
+    assert resumed.assemble() == "الفصل الاصطناعي الأول\n\nالفصل الاصطناعي الثاني"
+    assert TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary, model="synthetic-local-model", chunks=chunks
+    ).completed_indices() == {0, 1}
+
+
+def test_resume_rejects_changed_input_glossary_model_or_chunk_plan(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model-a", chunks=chunks
+    )
+    with pytest.raises(CheckpointError, match="Resume rejected"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary, model="model-b", chunks=chunks
+        )
+    source.write_text("changed source", encoding="utf-8")
+    with pytest.raises(CheckpointError, match="Resume rejected"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary, model="model-a", chunks=chunks
+        )
+
+
+def test_checkpoint_rejects_out_of_plan_and_conflicting_replay(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    job = TranslationJobCheckpoint.create(
+        tmp_path / "job.json", input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    with pytest.raises(CheckpointError, match="outside"):
+        job.record_chunk(4, "bad", "bad")
+    job.record_chunk(0, chunks[0], "translation A")
+    with pytest.raises(CheckpointError, match="replace"):
+        job.record_chunk(0, chunks[0], "translation B")
+
+
+def test_corrupt_checkpoint_and_tampered_chunk_fail_closed(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["completed"]["0"] = {"text": "tampered", "sha256": "wrong"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(CheckpointError, match="integrity"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+        )
+
+
+def test_checkpoint_refuses_existing_manifest_and_empty_translation(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    with pytest.raises(FileExistsError):
+        TranslationJobCheckpoint.create(
+            path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+        )
+    with pytest.raises(CheckpointError, match="Empty"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+        ).record_chunk(0, chunks[0], " ")
