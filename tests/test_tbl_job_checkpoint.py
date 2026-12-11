@@ -132,3 +132,49 @@ def test_resume_rejects_changed_glossary_or_chunk_plan(tmp_path, change):
         TranslationJobCheckpoint.resume(
             path, input_path=source, glossary_path=glossary, model="model", chunks=next_chunks
         )
+
+
+def test_atomic_write_failure_preserves_previous_checkpoint_and_releases_lock(tmp_path, monkeypatch):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    before = path.read_bytes()
+
+    def fail_replace(_source, _target):
+        raise OSError("synthetic replace failure")
+
+    monkeypatch.setattr("packages.medical.tbl_job_checkpoint.os.replace", fail_replace)
+    with pytest.raises(OSError, match="synthetic replace failure"):
+        job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
+    assert path.read_bytes() == before
+    assert not path.with_suffix(path.suffix + ".lock").exists()
+    assert not list(tmp_path.glob("job.json.*.tmp"))
+
+
+def test_existing_lock_blocks_writer_without_mutating_checkpoint(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    before = path.read_bytes()
+    lock = path.with_suffix(path.suffix + ".lock")
+    lock.write_text("active writer marker", encoding="utf-8")
+    with pytest.raises(CheckpointError, match="locked"):
+        job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
+    assert path.read_bytes() == before
+    assert lock.read_text(encoding="utf-8") == "active writer marker"
+
+
+def test_malformed_checkpoint_json_is_rejected_without_reinitializing(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    path.write_text("{not-json", encoding="utf-8")
+    with pytest.raises(CheckpointError, match="corrupt"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary,
+            model="model", chunks=chunks,
+        )
+    assert path.read_text(encoding="utf-8") == "{not-json"
