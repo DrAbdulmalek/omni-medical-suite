@@ -179,7 +179,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _open_loopback_request(request, *, timeout: float):
-    opener = urllib.request.build_opener(_NoRedirect)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     return opener.open(request, timeout=timeout)
 
 
