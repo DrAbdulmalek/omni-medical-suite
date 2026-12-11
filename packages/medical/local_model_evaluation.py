@@ -384,8 +384,8 @@ def evaluate_ollama_medical_cases(
                 "Translate the following English medical text into Arabic. "
                 "Preserve anatomy, negation, all numbers, decimal separators, "
                 "drug strengths, units, concentrations, routes, and frequencies. "
-                "Return only the Arabic translation.\\n\\n"
-                f"TEXT:\\n{case.source}"
+                "Return only the Arabic translation.\n\n"
+                f"TEXT:\n{case.source}"
             )
             payload, _elapsed = _generate_ollama(
                 model, prompt, base_url=base_url, timeout=timeout
