@@ -61,6 +61,24 @@ def test_low_disk_space_is_no_fit_even_if_memory_fits():
     assert result.status is FitStatus.NO_FIT
 
 
+def test_unknown_required_disk_size_or_free_space_never_reports_fit():
+    unknown_required = estimate_model_fit(
+        hardware(),
+        model_size_bytes=1_000_000,
+        context_tokens=128,
+        kv_cache_bytes_per_token=100,
+    )
+    assert unknown_required.status is FitStatus.CAUTION
+    unknown_free = estimate_model_fit(
+        hardware(disk_free_bytes=None),
+        model_size_bytes=1_000_000,
+        context_tokens=128,
+        kv_cache_bytes_per_token=100,
+        disk_required_bytes=2_000_000,
+    )
+    assert unknown_free.status is FitStatus.CAUTION
+
+
 def test_marginal_fit_is_caution_not_fit():
     result = estimate_model_fit(
         hardware(ram_available_bytes=2_200_000),
