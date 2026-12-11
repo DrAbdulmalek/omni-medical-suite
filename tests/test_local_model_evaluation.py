@@ -273,7 +273,8 @@ def test_benchmark_requires_consent_and_uses_measured_token_metrics(monkeypatch)
     calls = []
 
     def fake_open(request, *, timeout):
-        calls.append((request.full_url, timeout))
+        body = json.loads(request.data.decode("utf-8"))
+        calls.append((request.full_url, timeout, body.get("options")))
         return FakeResponse()
 
     monkeypatch.setattr(module, "_open_loopback_request", fake_open)
@@ -285,7 +286,10 @@ def test_benchmark_requires_consent_and_uses_measured_token_metrics(monkeypatch)
         "synthetic-model", "synthetic prompt",
         consent=True, local_model_confirmed=True,
     )
-    assert calls == [("http://127.0.0.1:11434/api/generate", 120.0)]
+    assert calls == [(
+        "http://127.0.0.1:11434/api/generate", 120.0,
+        {"temperature": 0, "seed": 42},
+    )]
     assert result.eval_count == 12
     assert result.tokens_per_second == 6.0
     assert result.measured is True
