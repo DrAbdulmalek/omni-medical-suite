@@ -69,6 +69,7 @@ def test_unknown_required_disk_size_or_free_space_never_reports_fit():
         kv_cache_bytes_per_token=100,
     )
     assert unknown_required.status is FitStatus.CAUTION
+    assert any("Required artifact size is unknown" in warning for warning in unknown_required.warnings)
     unknown_free = estimate_model_fit(
         hardware(disk_free_bytes=None),
         model_size_bytes=1_000_000,
