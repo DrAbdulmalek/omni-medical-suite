@@ -135,7 +135,8 @@ def test_loopback_ollama_generator_rejects_remote_endpoint_and_bad_model():
 
 def test_safe_context_estimate_accounts_for_kv_cache_and_headroom():
     result = suggest_safe_context_length(
-        {"weights_bytes": 400, "kv_cache_bytes_per_token": 2, "runtime_overhead_ratio": 0.25},
+        {"weights_bytes": 400, "kv_cache_bytes_per_token": 2, "runtime_overhead_ratio": 0.25,
+         "context_length": 4096},
         {"ram_available_bytes": 1000},
         safety_fraction=0.2,
     )
@@ -146,7 +147,7 @@ def test_safe_context_estimate_accounts_for_kv_cache_and_headroom():
 
 def test_safe_context_estimate_fails_closed_when_memory_is_insufficient():
     result = suggest_safe_context_length(
-        {"weights_bytes": 900, "kv_cache_bytes_per_token": 100},
+        {"weights_bytes": 900, "kv_cache_bytes_per_token": 100, "context_length": 4096},
         {"ram_available_bytes": 1000},
     )
     assert result["status"] == "NO_FIT"
