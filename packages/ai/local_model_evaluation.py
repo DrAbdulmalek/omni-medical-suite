@@ -240,8 +240,9 @@ def suggest_safe_context_length(
     size = metadata.get("weights_bytes")
     kv_per_token = metadata.get("kv_cache_bytes_per_token")
     available = hardware.get("ram_available_bytes")
+    model_context_limit = metadata.get("context_length")
     ratio = metadata.get("runtime_overhead_ratio", 0.20)
-    if (not all(type(value) is int and value > 0 for value in (size, kv_per_token, available, maximum_context_cap))
+    if (not all(type(value) is int and value > 0 for value in (size, kv_per_token, available, maximum_context_cap, model_context_limit))
             or not isinstance(ratio, (int, float)) or isinstance(ratio, bool)
             or not math.isfinite(ratio) or ratio < 0 or ratio > 5
             or not 0 <= safety_fraction < 1):
@@ -251,7 +252,7 @@ def suggest_safe_context_length(
     remaining = usable - base_required
     if remaining < kv_per_token:
         return {"status": "NO_FIT", "reason": "insufficient_memory_for_minimum_context"}
-    suggested = min(remaining // kv_per_token, maximum_context_cap)
+    suggested = min(remaining // kv_per_token, maximum_context_cap, model_context_limit)
     return {
         "status": "ESTIMATE",
         "suggested_context_length": int(suggested),
