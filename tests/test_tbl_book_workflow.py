@@ -41,6 +41,7 @@ def test_book_context_exports_approved_terms_and_keeps_tm_hits_as_candidates(tmp
     result = prepare_tbl_book_context(
         input_path=book, output_path=output, glossary_path=glossary,
         model="synthetic-local-model", approved_glossary_rows=[approved_row()],
+        approved_to_create_glossary=True,
         terminology_phrases=["hip joint"], specialty="orthopedic_surgery",
         translation_memory=FakeTM(), dictionary_router=FakeRouter(),
     )
@@ -66,6 +67,7 @@ def test_book_context_fails_closed_without_approved_terms(tmp_path):
             input_path=book, output_path=tmp_path / "out.txt",
             glossary_path=tmp_path / "glossary.json", model="model",
             approved_glossary_rows=[{**approved_row(), "status": "candidate"}],
+            approved_to_create_glossary=True,
             terminology_phrases=[], translation_memory=FakeTM(),
             dictionary_router=FakeRouter(),
         )
@@ -81,7 +83,7 @@ def test_book_context_refuses_existing_glossary_and_output(tmp_path):
         prepare_tbl_book_context(
             input_path=book, output_path=tmp_path / "out.txt",
             glossary_path=glossary, model="model",
-            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            approved_glossary_rows=[approved_row()], approved_to_create_glossary=True, terminology_phrases=[],
             translation_memory=FakeTM(), dictionary_router=FakeRouter(),
         )
     assert glossary.read_text(encoding="utf-8") == "preserve"
@@ -95,7 +97,7 @@ def test_book_context_rejects_invalid_model_before_creating_glossary(tmp_path):
         prepare_tbl_book_context(
             input_path=book, output_path=tmp_path / "out.txt",
             glossary_path=glossary, model="--help",
-            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            approved_glossary_rows=[approved_row()], approved_to_create_glossary=True, terminology_phrases=[],
             translation_memory=FakeTM(), dictionary_router=FakeRouter(),
         )
     assert not glossary.exists()
@@ -127,3 +129,17 @@ def test_book_context_rejects_same_glossary_and_output_path(tmp_path):
             dictionary_router=FakeRouter(),
         )
     assert not shared.exists()
+
+
+def test_book_context_requires_explicit_glossary_creation_approval(tmp_path):
+    book = tmp_path / "book.txt"
+    book.write_text("synthetic", encoding="utf-8")
+    glossary = tmp_path / "glossary.json"
+    with pytest.raises(PermissionError, match="Explicit approval"):
+        prepare_tbl_book_context(
+            input_path=book, output_path=tmp_path / "out.txt",
+            glossary_path=glossary, model="qwen3:14b",
+            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            translation_memory=FakeTM(), dictionary_router=FakeRouter(),
+        )
+    assert not glossary.exists()
