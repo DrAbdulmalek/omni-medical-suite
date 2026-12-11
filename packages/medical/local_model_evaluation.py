@@ -12,6 +12,7 @@ import platform
 import re
 import shutil
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -225,7 +226,7 @@ def benchmark_ollama(
     )
     started = time.perf_counter_ns()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_loopback_request(request, timeout=timeout) as response:
             payload = json.loads(response.read(2_000_001).decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise EvaluationError("Local Ollama benchmark failed or returned invalid JSON.") from exc
