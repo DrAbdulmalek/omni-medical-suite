@@ -78,9 +78,7 @@ it into a distributed/network service. This is a technical note, not legal advic
 
 ## Limitations
 
-This PR does not provide a book translation engine, OCR, document checkpointing,
-a web UI, direct dictionary database integration, or automated import of TBL
-corrections into Omni. Those require separate reviewed work. No real medical
+This PR does not provide a book translation engine, OCR, or a web UI. It does not wire Omni's checkpoint primitive into TBL's internal chunk lifecycle, directly integrate a dictionary database, or automatically import TBL corrections into Omni. Upstream TBL supplies its own native resume command; a real interrupted-job smoke test remains external. No real medical
 document or glossary was processed by the CI tests.
 
 
@@ -98,6 +96,20 @@ it. A stale lock file is intentionally not auto-deleted: inspect it before
 manual recovery. This primitive is not a claim that the separate upstream TBL
 runtime has been wired to call it; the TBL adapter hook still requires an
 upstream-compatible integration smoke test.
+
+
+## TBL native resume command
+
+The upstream CLI documents native checkpoint recovery through
+\`python translate.py --resume cli_...\`; it resumes the interrupted translation
+or refinement phase and does not require the original input argument. The
+helper \`build_tbl_resume_args(resume_id)\` validates the job identifier and
+returns that argument vector for review. It does not execute TBL. Upstream
+documentation: https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md#exit-code-and-resume.
+
+The synthetic checkpoint tests exercise Omni's local checkpoint primitive and
+the resume-argument contract. They do not execute the separate TBL application
+or prove that an actual TBL job can be interrupted and resumed in this runtime.
 
 ## Specialty TM and dictionary suggestions
 
