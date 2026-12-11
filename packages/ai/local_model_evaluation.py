@@ -123,7 +123,7 @@ def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2
             raise ValueError("Only plain HTTP loopback IP URLs are allowed.")
         if not ipaddress.ip_address(host).is_loopback:
             raise ValueError("Ollama probe rejected non-loopback host.")
-        port = parsed.port or 11434
+        port = parsed.port if parsed.port is not None else 11434
         if not 1 <= port <= 65535:
             raise ValueError("Invalid Ollama port.")
     except (ValueError, TypeError) as exc:
@@ -201,7 +201,7 @@ def create_loopback_ollama_generator(
                 or parsed.query or parsed.fragment or parsed.path not in ("", "/")
                 or not ipaddress.ip_address(host).is_loopback):
             raise ValueError("Only literal HTTP loopback IP URLs are allowed.")
-        port = parsed.port or 11434
+        port = parsed.port if parsed.port is not None else 11434
         if not 1 <= port <= 65535:
             raise ValueError("Invalid Ollama port.")
     except (ValueError, TypeError) as exc:
