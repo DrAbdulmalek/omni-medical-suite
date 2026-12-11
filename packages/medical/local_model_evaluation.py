@@ -12,11 +12,10 @@ import platform
 import re
 import shutil
 import subprocess
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -165,6 +164,18 @@ def estimate_model_fit(
                     ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Prevent a loopback Ollama request from being redirected off-host."""
+
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
+def _open_loopback_request(request, *, timeout: float):
+    opener = urllib.request.build_opener(_NoRedirect)
+    return opener.open(request, timeout=timeout)
+
+
 def _validated_ollama_url(base_url: str) -> str:
     parsed = urllib.parse.urlsplit(base_url)
     if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1", "localhost"}
@@ -181,7 +192,7 @@ def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2
     url = _validated_ollama_url(base_url) + "/api/tags"
     request = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_loopback_request(request, timeout=timeout) as response:
             payload = json.loads(response.read(2_000_001).decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise EvaluationError("Local Ollama probe failed or returned invalid JSON.") from exc
