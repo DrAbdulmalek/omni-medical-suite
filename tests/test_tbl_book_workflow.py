@@ -40,7 +40,7 @@ def test_book_context_exports_approved_terms_and_keeps_tm_hits_as_candidates(tmp
     output = tmp_path / "translated.epub"
     result = prepare_tbl_book_context(
         input_path=book, output_path=output, glossary_path=glossary,
-        model="synthetic-local-model", approved_glossary_rows=[approved_row()],
+        model="synthetic-local-model", approved_to_create_glossary=True,\n        approved_glossary_rows=[approved_row()],
         approved_to_create_glossary=True,
         terminology_phrases=["hip joint"], specialty="orthopedic_surgery",
         translation_memory=FakeTM(), dictionary_router=FakeRouter(),
@@ -144,3 +144,16 @@ def test_book_context_requires_explicit_glossary_creation_approval(tmp_path):
             translation_memory=FakeTM(), dictionary_router=FakeRouter(),
         )
     assert not glossary.exists()
+
+
+def test_book_context_requires_explicit_glossary_creation_approval(tmp_path):
+    book = tmp_path / "book.txt"
+    book.write_text("synthetic", encoding="utf-8")
+    with pytest.raises(PermissionError, match="Explicit approval"):
+        prepare_tbl_book_context(
+            input_path=book, output_path=tmp_path / "out.txt",
+            glossary_path=tmp_path / "glossary.json", model="model",
+            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            translation_memory=FakeTM(), dictionary_router=FakeRouter(),
+        )
+    assert not (tmp_path / "glossary.json").exists()
