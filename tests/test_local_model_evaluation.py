@@ -11,6 +11,7 @@ from packages.ai.local_model_evaluation import (
     probe_ollama,
     run_opt_in_benchmark,
     valid_model_identifier,
+    require_explicit_download_approval,
 )
 
 
@@ -46,11 +47,12 @@ def test_rejects_malformed_model_identifiers(value):
 def test_accepts_simple_local_model_identifiers():
     assert valid_model_identifier("qwen3:14b")
     assert valid_model_identifier("llama-3.1:8b-instruct-q4_K_M")
+    assert not valid_model_identifier("namespace/../../escape")
 
 
 @pytest.mark.parametrize("url", [
     "http://0.0.0.0:11434", "http://192.168.1.20:11434",
-    "http://example.com:11434", "https://127.0.0.1:11434",
+    "http://example.com:11434", "http://localhost:11434", "https://127.0.0.1:11434",
     "http://127.0.0.1:11434/path", "http://user:pass@127.0.0.1:11434",
 ])
 def test_ollama_probe_rejects_non_loopback_or_ambiguous_urls(url):
@@ -60,12 +62,18 @@ def test_ollama_probe_rejects_non_loopback_or_ambiguous_urls(url):
 
 def test_ollama_probe_reads_only_loopback_tags():
     class Response:
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
+        status = 200
         def read(self): return b'{"models":[{"name":"qwen3:14b"}]}'
-    with patch("packages.ai.local_model_evaluation.urlopen", return_value=Response()) as request:
+    class Connection:
+        def __init__(self, host, port, timeout):
+            assert host == "127.0.0.1"
+            assert port == 11434
+        def request(self, method, path):
+            assert (method, path) == ("GET", "/api/tags")
+        def getresponse(self): return Response()
+        def close(self): pass
+    with patch("packages.ai.local_model_evaluation.http.client.HTTPConnection", Connection) as request:
         result = probe_ollama("http://127.0.0.1:11434")
-    request.assert_called_once()
     assert result["models"] == ["qwen3:14b"]
     assert result["read_only"] is True
 
@@ -80,3 +88,15 @@ def test_benchmark_requires_explicit_opt_in_and_reports_measured_rate():
     assert result["measurement_kind"] == "measured"
     assert result["tokens_per_second"] > 0
     assert result["output_content_retained"] is False
+
+
+def test_model_fit_rejects_insufficient_disk_and_download_requires_approval():
+    metadata = {"weights_bytes": 100, "kv_cache_bytes_per_token": 1, "context_length": 10,
+                "download_bytes": 900, "model_id": "qwen3:14b"}
+    hardware = {"ram_available_bytes": 10_000, "disk_free_bytes": 500}
+    result = estimate_model_fit(metadata, hardware)
+    assert result["status"] == "NO_FIT"
+    assert result["reason"] == "insufficient_free_disk"
+    with pytest.raises(PermissionError):
+        require_explicit_download_approval(False)
+    assert require_explicit_download_approval(True) is None
