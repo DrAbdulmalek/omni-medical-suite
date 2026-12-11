@@ -22,7 +22,7 @@ _DOSE_OR_NUMBER_RE = re.compile(
     r"(?<!\w)\d+(?:[.,٫٬]\d+)?\s*(?:mg|mcg|g|kg|ml|l|iu|unit|units|mm|cm|mEq|%|ملغ|مغ|ميكروغرام|غرام|غ|كغ|مل|لتر|وحدة|وحدات|مكغ)(?!\w)",
     re.IGNORECASE,
 )
-_PHONE_RE = re.compile(r"(?<!\\w)(?:\\+\\s*[0-9٠-٩][0-9٠-٩\\s().-]{7,}[0-9٠-٩])(?!\\w)")
+_PHONE_RE = re.compile(r"(?<!\w)(?:\+\s*[0-9٠-٩][0-9٠-٩\s().-]{7,}[0-9٠-٩])(?!\w)")
 _CONTACT_RE = re.compile(
     r"(?:[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|https?://|www\.)",
     re.IGNORECASE,
