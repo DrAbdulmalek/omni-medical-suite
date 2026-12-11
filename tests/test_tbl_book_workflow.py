@@ -111,7 +111,8 @@ def test_book_context_rejects_model_path_traversal_before_writing_glossary(tmp_p
         prepare_tbl_book_context(
             input_path=book, output_path=tmp_path / "out.txt",
             glossary_path=glossary, model="namespace/../../escape",
-            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            approved_glossary_rows=[approved_row()], approved_to_create_glossary=True,
+            terminology_phrases=[],
             translation_memory=FakeTM(), dictionary_router=FakeRouter(),
         )
     assert not glossary.exists()
@@ -125,7 +126,7 @@ def test_book_context_rejects_same_glossary_and_output_path(tmp_path):
         prepare_tbl_book_context(
             input_path=book, output_path=shared, glossary_path=shared,
             model="qwen3:14b", approved_glossary_rows=[approved_row()],
-            terminology_phrases=[], translation_memory=FakeTM(),
+            approved_to_create_glossary=True, terminology_phrases=[], translation_memory=FakeTM(),
             dictionary_router=FakeRouter(),
         )
     assert not shared.exists()
