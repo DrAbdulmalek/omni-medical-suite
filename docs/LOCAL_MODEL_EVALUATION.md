@@ -17,6 +17,8 @@ install, remove, select, or reconfigure models or host services.
 - The benchmark accepts synthetic prompts only and does not persist prompts
   or generated text. Throughput is reported only when Ollama returns measured
   token counts and durations.
+- Generation uses fixed temperature 0 and seed 42 so model comparisons use
+  repeatable sampling settings where the backend honors them.
 - Medical evaluation runs the same synthetic cases sequentially against only
   caller-specified local model IDs, reports exact-match and protected-span
   retention, and flags every mismatch for human review. Generated text is held
