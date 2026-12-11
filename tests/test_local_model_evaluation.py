@@ -259,7 +259,7 @@ def test_end_to_end_synthetic_model_evaluation_is_opt_in_and_does_not_return_out
             response = {
                 "synthetic anatomy": "عنق الفخذ",
                 "synthetic negation": "لا يوجد كسر",
-            }[prompt]
+            }["synthetic anatomy" if "synthetic anatomy" in prompt else "synthetic negation"]
         else:
             response = "لا يوجد كسر"
         return {"response": response}, 123
