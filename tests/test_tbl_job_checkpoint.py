@@ -153,6 +153,25 @@ def test_atomic_write_failure_preserves_previous_checkpoint_and_releases_lock(tm
     assert not list(tmp_path.glob("job.json.*.tmp"))
 
 
+def test_failed_write_does_not_mark_chunk_complete_in_memory(tmp_path, monkeypatch):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+
+    def fail_replace(_source, _target):
+        raise OSError("synthetic replace failure")
+
+    monkeypatch.setattr("packages.medical.tbl_job_checkpoint.os.replace", fail_replace)
+    with pytest.raises(OSError, match="synthetic replace failure"):
+        job.record_chunk(0, chunks[0], "ترجمة غير مثبتة")
+    assert job.completed_indices() == set()
+    assert TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    ).completed_indices() == set()
+
+
 def test_existing_lock_blocks_writer_without_mutating_checkpoint(tmp_path):
     source, glossary, chunks = _inputs(tmp_path)
     path = tmp_path / "job.json"
