@@ -101,9 +101,9 @@ upstream-compatible integration smoke test.
 ## TBL native resume command
 
 The upstream CLI documents native checkpoint recovery through
-\`python translate.py --resume cli_...\`; it resumes the interrupted translation
+`python translate.py --resume cli_...`; it resumes the interrupted translation
 or refinement phase and does not require the original input argument. The
-helper \`build_tbl_resume_args(resume_id)\` validates the job identifier and
+helper `build_tbl_resume_args(resume_id)` validates the job identifier and
 returns that argument vector for review. It does not execute TBL. Upstream
 documentation: https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md#exit-code-and-resume.
 
