@@ -331,11 +331,13 @@ def benchmark_ollama(
     timeout: float = 120.0,
     consent: bool = False,
     local_model_confirmed: bool = False,
+    synthetic_data_confirmed: bool = False,
 ) -> OllamaBenchmark:
     """Run an explicitly approved synthetic prompt benchmark; no output is persisted."""
-    if consent is not True or local_model_confirmed is not True:
+    if (consent is not True or local_model_confirmed is not True
+            or synthetic_data_confirmed is not True):
         raise PermissionError(
-            "Benchmarking requires opt-in and caller confirmation that the Ollama model is local/offline."
+            "Benchmarking requires opt-in plus explicit local-model and synthetic-data attestations."
         )
     payload, elapsed = _generate_ollama(
         model, synthetic_prompt, base_url=base_url, timeout=timeout
@@ -366,11 +368,13 @@ def compare_ollama_models(
     timeout: float = 120.0,
     consent: bool = False,
     local_model_confirmed: bool = False,
+    synthetic_data_confirmed: bool = False,
 ) -> list[dict[str, Any]]:
     """Benchmark only explicitly listed, caller-confirmed local models sequentially."""
-    if consent is not True or local_model_confirmed is not True:
+    if (consent is not True or local_model_confirmed is not True
+            or synthetic_data_confirmed is not True):
         raise PermissionError(
-            "Model comparison requires opt-in and caller confirmation that every model is local/offline."
+            "Model comparison requires opt-in plus explicit local-model and synthetic-data attestations."
         )
     if not models or any(not isinstance(model, str) for model in models) or len(models) != len(set(models)):
         raise EvaluationError("Provide a non-empty list of unique, explicit model identifiers.")
@@ -379,7 +383,7 @@ def compare_ollama_models(
     return [
         asdict(benchmark_ollama(
             model, synthetic_prompt, base_url=base_url, timeout=timeout,
-            consent=True, local_model_confirmed=True
+            consent=True, local_model_confirmed=True, synthetic_data_confirmed=True
         ))
         for model in models
     ]
@@ -393,15 +397,17 @@ def evaluate_ollama_medical_cases(
     timeout: float = 120.0,
     consent: bool = False,
     local_model_confirmed: bool = False,
+    synthetic_data_confirmed: bool = False,
 ) -> dict[str, Any]:
     """Run the same synthetic medical cases on explicitly named local models.
 
     Generated translations stay in memory for scoring and are not included in
     the returned report or written to disk.
     """
-    if consent is not True or local_model_confirmed is not True:
+    if (consent is not True or local_model_confirmed is not True
+            or synthetic_data_confirmed is not True):
         raise PermissionError(
-            "Synthetic evaluation requires opt-in and caller confirmation that every model is local/offline."
+            "Synthetic evaluation requires opt-in plus explicit local-model and synthetic-data attestations."
         )
     if not cases or len({case.case_id for case in cases}) != len(cases):
         raise EvaluationError("Provide non-empty synthetic cases with unique identifiers.")
@@ -454,13 +460,21 @@ def evaluate_medical_outputs(
     for model, outputs in outputs_by_model.items():
         rows = []
         exact = protected_total = protected_kept = 0
+        by_category: dict[str, list[int]] = {}
         for case in cases:
-            output = outputs.get(case.case_id, "")
+            raw_output = outputs.get(case.case_id, "")
+            output = raw_output if isinstance(raw_output, str) else ""
             is_exact = output.strip() == case.expected.strip()
             exact += int(is_exact)
             missing = [span for span in case.protected_spans if span not in output]
+            kept = len(case.protected_spans) - len(missing)
             protected_total += len(case.protected_spans)
-            protected_kept += len(case.protected_spans) - len(missing)
+            protected_kept += kept
+            category = by_category.setdefault(case.category, [0, 0, 0, 0])
+            category[0] += int(is_exact)
+            category[1] += 1
+            category[2] += kept
+            category[3] += len(case.protected_spans)
             rows.append({
                 "case_id": case.case_id, "category": case.category,
                 "exact_match": is_exact, "missing_protected_spans": missing,
@@ -471,6 +485,15 @@ def evaluate_medical_outputs(
             "exact_match_rate": exact / len(cases),
             "protected_span_retention": protected_kept / protected_total if protected_total else 1.0,
             "case_count": len(cases),
+            "category_metrics": {
+                category: {
+                    "exact_match_rate": values[0] / values[1],
+                    "protected_span_retention": values[2] / values[3] if values[3] else 1.0,
+                    "case_count": values[1],
+                    "protected_span_count": values[3],
+                }
+                for category, values in sorted(by_category.items())
+            },
             "clinical_validation": False,
         }
     return report
