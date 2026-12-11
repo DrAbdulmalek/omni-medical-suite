@@ -160,6 +160,13 @@ def build_tbl_cli_args(
     ]
 
 
+
+def build_tbl_resume_args(resume_id: str) -> list[str]:
+    """Return TBL's documented resume command without executing it."""
+    if not isinstance(resume_id, str) or not re.fullmatch(r"cli_[A-Za-z0-9_-]{1,64}", resume_id):
+        raise GlossaryValidationError("Invalid TBL resume job identifier.")
+    return ["python", "translate.py", "--resume", resume_id]
+
 def _load_rows(path: Path) -> Sequence[Mapping[str, Any]]:
     data = json.loads(path.read_text(encoding="utf-8"))
     rows = data.get("terms", data) if isinstance(data, dict) else data
