@@ -15,7 +15,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -247,6 +247,24 @@ def benchmark_ollama(
         total_duration_ns=payload.get("total_duration") if isinstance(payload.get("total_duration"), int) else elapsed,
         tokens_per_second=tps,
     )
+
+
+def compare_ollama_models(
+    models: Sequence[str],
+    synthetic_prompt: str,
+    *,
+    base_url: str = "http://127.0.0.1:11434",
+    timeout: float = 120.0,
+) -> list[dict[str, Any]]:
+    """Benchmark only the explicitly listed local models, sequentially."""
+    if not models or len(models) != len(set(models)):
+        raise EvaluationError("Provide a non-empty list of unique, explicit model identifiers.")
+    return [
+        asdict(benchmark_ollama(
+            model, synthetic_prompt, base_url=base_url, timeout=timeout
+        ))
+        for model in models
+    ]
 
 
 @dataclass(frozen=True)
