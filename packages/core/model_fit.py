@@ -112,6 +112,13 @@ def estimate_model_fit(request: ModelFitRequest) -> dict[str, object]:
     status = "unknown"
     reasons: list[str] = []
     if known:
+        # Narrow Optional values after the complete-input gate above.
+        assert memory_required is not None
+        assert request.available_memory_bytes is not None
+        assert request.available_disk_bytes is not None
+        assert disk_required is not None
+        assert memory_usable is not None
+        assert disk_usable is not None
         memory_available = request.available_memory_bytes
         disk_available = request.available_disk_bytes
         if memory_required > memory_available:
