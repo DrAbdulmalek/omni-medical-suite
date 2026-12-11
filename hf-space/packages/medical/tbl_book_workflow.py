@@ -18,7 +18,7 @@ from packages.medical.translation_memory import ExactTranslationMemory
 from packages.medical.dictionary_router import SpecialtyDictionaryRouter
 
 
-_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,127}$")
 
 
 @dataclass(frozen=True)
