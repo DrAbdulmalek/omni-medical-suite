@@ -125,7 +125,8 @@ No sentence substring replacement or automatic trust promotion is performed.
 ## Integrated per-book medical context preparation
 
 The helper `packages.medical.tbl_book_workflow.prepare_tbl_book_context()`
-prepares a reviewable TBL CLI argument vector for one book. It exports only
+requires `approved_to_create_glossary=True` as an explicit local file-creation approval
+and prepares a reviewable TBL CLI argument vector for one book. It exports only
 already-approved trusted term rows to the TBL glossary and collects exact
 specialty TM/dictionary matches into a separate review-candidate list. The
 candidate list is not written into the glossary and is not automatically
