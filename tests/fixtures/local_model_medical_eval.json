@@ -45,5 +45,51 @@
     "protected_spans": [
       "٥ ملغ"
     ]
+  },
+  {
+    "case_id": "anat-02",
+    "category": "anatomy",
+    "source": "The acetabular roof is preserved.",
+    "expected": "سقف الحُقّ محفوظ.",
+    "protected_spans": [
+      "الحُقّ"
+    ]
+  },
+  {
+    "case_id": "neg-02",
+    "category": "negation",
+    "source": "There is no dislocation.",
+    "expected": "لا يوجد خلع.",
+    "protected_spans": [
+      "لا"
+    ]
+  },
+  {
+    "case_id": "route-01",
+    "category": "route_frequency",
+    "source": "Give the medicine intravenously every 8 hours.",
+    "expected": "أعطِ الدواء وريدياً كل 8 ساعات.",
+    "protected_spans": [
+      "وريدياً",
+      "8 ساعات"
+    ]
+  },
+  {
+    "case_id": "concentration-02",
+    "category": "concentration",
+    "source": "The solution contains 2 mg/mL.",
+    "expected": "يحتوي المحلول على 2 mg/mL.",
+    "protected_spans": [
+      "2 mg/mL"
+    ]
+  },
+  {
+    "case_id": "decimal-01",
+    "category": "decimal_separator",
+    "source": "The dose is 0,5 mg.",
+    "expected": "الجرعة 0,5 mg.",
+    "protected_spans": [
+      "0,5 mg"
+    ]
   }
 ]
