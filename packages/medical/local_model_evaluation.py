@@ -295,8 +295,12 @@ def _generate_ollama(
         raise EvaluationError("A non-empty synthetic prompt of at most 4000 characters is required.")
     if not 1 <= timeout <= 300:
         raise EvaluationError("timeout must be between 1 and 300 seconds")
-    body = json.dumps({"model": model, "prompt": synthetic_prompt, "stream": False},
-                      ensure_ascii=False).encode("utf-8")
+    body = json.dumps({
+        "model": model,
+        "prompt": synthetic_prompt,
+        "stream": False,
+        "options": {"temperature": 0, "seed": 42},
+    }, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         base + "/api/generate", data=body,
         headers={"Content-Type": "application/json", "Accept": "application/json"},
