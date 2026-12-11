@@ -40,8 +40,8 @@ def test_book_context_exports_approved_terms_and_keeps_tm_hits_as_candidates(tmp
     output = tmp_path / "translated.epub"
     result = prepare_tbl_book_context(
         input_path=book, output_path=output, glossary_path=glossary,
-        model="synthetic-local-model", approved_to_create_glossary=True,\n        approved_glossary_rows=[approved_row()],
-        approved_to_create_glossary=True,
+        model="synthetic-local-model", approved_to_create_glossary=True,
+        approved_glossary_rows=[approved_row()],
         terminology_phrases=["hip joint"], specialty="orthopedic_surgery",
         translation_memory=FakeTM(), dictionary_router=FakeRouter(),
     )
