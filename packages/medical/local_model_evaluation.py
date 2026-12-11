@@ -140,9 +140,9 @@ def estimate_model_fit(
         return ModelFit(FitStatus.UNKNOWN, required, None,
                         ("Weights + KV cache + runtime headroom estimate.",),
                         ("Available system RAM is unknown.",))
-    # CPU offload is possible in some runtimes, but the conservative estimate
-    # requires the complete working set to fit in the reported RAM+VRAM pool.
-    available = available_ram + (available_vram or 0)
+    # A combined RAM+VRAM sum is only a possible offload pool, not proof that
+    # this model/runtime can split layers or KV cache across those devices.
+    pooled_available = available_ram + (available_vram or 0)
     warnings: list[str] = []
     if disk_required_bytes is not None:
         if disk_required_bytes < 0:
@@ -150,18 +150,24 @@ def estimate_model_fit(
         if hardware.disk_free_bytes is None:
             warnings.append("Free disk space is unknown.")
         elif hardware.disk_free_bytes < disk_required_bytes:
-            return ModelFit(FitStatus.NO_FIT, required, available,
+            return ModelFit(FitStatus.NO_FIT, required, pooled_available,
                             ("Weights + KV cache + runtime headroom estimate.",),
                             ("Insufficient free disk space for the declared artifact.",))
-    if available < required:
-        return ModelFit(FitStatus.NO_FIT, required, available,
+    if available_ram < required and pooled_available < required:
+        return ModelFit(FitStatus.NO_FIT, required, pooled_available,
                         ("Weights + KV cache + runtime headroom estimate.",),
-                        ("Estimated working set exceeds available RAM+VRAM.",))
-    if available < int(required * 1.25):
-        warnings.append("Fit is marginal; runtime fragmentation and other processes may cause OOM.")
-        return ModelFit(FitStatus.CAUTION, required, available,
+                        ("Estimated working set exceeds available RAM and reported VRAM combined.",))
+    if available_ram < required:
+        warnings.append(
+            "Fit depends on GPU offload; layer placement and runtime allocation are not modeled."
+        )
+        return ModelFit(FitStatus.CAUTION, required, pooled_available,
                         ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
-    return ModelFit(FitStatus.FIT, required, available,
+    if available_ram < int(required * 1.25):
+        warnings.append("Fit is marginal; runtime fragmentation and other processes may cause OOM.")
+        return ModelFit(FitStatus.CAUTION, required, available_ram,
+                        ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
+    return ModelFit(FitStatus.FIT, required, available_ram,
                     ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
 
 
