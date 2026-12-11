@@ -10,10 +10,10 @@ install, remove, select, or reconfigure models or host services.
 - Ollama probing and generation benchmarks are opt-in and allow only plain HTTP
   to literal loopback IPs (127.0.0.1 or ::1); hostnames, redirects, LAN and public
   endpoints are rejected. Benchmark and multi-model evaluation calls require an
-  explicit `consent=True` and `local_model_confirmed=True` arguments.
-  The latter is a caller attestation, not an automatic proof of backend locality:
-  verify that each selected Ollama model is stored locally and is not a cloud-
-  backed model before sending even synthetic prompts.
+  explicit `consent=True`, `local_model_confirmed=True`, and
+  `synthetic_data_confirmed=True` arguments. These are caller attestations,
+  not technical proofs: verify that every selected model is local/offline and
+  that every prompt/case is synthetic before sending it.
 - The benchmark accepts synthetic prompts only and does not persist prompts
   or generated text. Throughput is reported only when Ollama returns measured
   token counts and durations.
