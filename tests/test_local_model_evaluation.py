@@ -113,6 +113,25 @@ def test_loopback_ollama_url_requires_literal_loopback_ip():
             _validated_ollama_url(url)
 
 
+@pytest.mark.parametrize(
+    "model",
+    ["", "../model", "model name", "x;run-command", "namespace/../../escape", "a" * 129],
+)
+def test_malformed_model_identifiers_are_rejected_before_local_inference(model):
+    from packages.medical.local_model_evaluation import _validate_model_id
+
+    with pytest.raises(EvaluationError):
+        _validate_model_id(model)
+
+
+def test_namespaced_and_quantized_local_model_identifiers_are_accepted():
+    from packages.medical.local_model_evaluation import _validate_model_id
+
+    assert _validate_model_id("qwen3:14b") == "qwen3:14b"
+    assert _validate_model_id("user/model:latest") == "user/model:latest"
+    assert _validate_model_id("llama-3.1:8b-instruct-q4_K_M") == "llama-3.1:8b-instruct-q4_K_M"
+
+
 def test_safe_context_ceiling_is_estimate_only_and_unknown_fails_closed():
     estimate = suggest_safe_context_length(
         hardware(ram_available_bytes=8_000_000_000),
