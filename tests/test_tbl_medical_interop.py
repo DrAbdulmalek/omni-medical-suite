@@ -147,3 +147,14 @@ def test_trusted_glossary_still_rejects_phone_number_pii():
     }
     with pytest.raises(GlossaryValidationError, match="Contact details"):
         build_tbl_glossary([row])
+
+
+def test_cli_builder_accepts_quantized_local_model_identifier(tmp_path):
+    source, glossary, output = tmp_path / "book.txt", tmp_path / "glossary.json", tmp_path / "out.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    glossary.write_text("{}", encoding="utf-8")
+    args = build_tbl_cli_args(
+        input_path=source, output_path=output, glossary_path=glossary,
+        model="llama-3.1:8b-instruct-q4_K_M",
+    )
+    assert args[args.index("-m") + 1] == "llama-3.1:8b-instruct-q4_K_M"
