@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import Any, Iterable, Mapping
 
 from packages.medical.tbl_interop import (
@@ -15,6 +16,9 @@ from packages.medical.tbl_interop import (
 from packages.medical.tbl_medical_context import collect_exact_review_candidates
 from packages.medical.translation_memory import ExactTranslationMemory
 from packages.medical.dictionary_router import SpecialtyDictionaryRouter
+
+
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,8 @@ def prepare_tbl_book_context(
     """Build trusted glossary + separate review queue; never executes TBL."""
     if not input_path.is_file():
         raise FileNotFoundError(f"Book input does not exist: {input_path}")
+    if not isinstance(model, str) or not _MODEL_ID_RE.fullmatch(model):
+        raise GlossaryValidationError("A valid explicit local model identifier is required.")
     if output_path.exists():
         raise FileExistsError(f"Refusing to overwrite translated book: {output_path}")
     if glossary_path.exists():
