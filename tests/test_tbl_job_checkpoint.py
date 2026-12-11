@@ -64,7 +64,7 @@ def test_identical_chunk_replay_is_idempotent_and_incomplete_assembly_is_blocked
     before = job.path.read_bytes()
     job.record_chunk(0, chunks[0], "ترجمة ثابتة")
     assert job.completed_indices() == {0}
-    assert job.path.read_bytes() != b""
+    assert job.path.read_bytes() == before
     assert TranslationJobCheckpoint.resume(
         job.path, input_path=source, glossary_path=glossary,
         model="model", chunks=chunks,
