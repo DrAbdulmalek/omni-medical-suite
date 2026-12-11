@@ -168,8 +168,11 @@ def test_model_comparison_is_explicit_sequential_and_requires_consent(monkeypatc
     monkeypatch.setattr(module, "benchmark_ollama", fake_benchmark)
     with pytest.raises(PermissionError):
         compare_ollama_models(["model-a"], "synthetic prompt")
+    with pytest.raises(PermissionError):
+        compare_ollama_models(["model-a"], "synthetic prompt", consent=True)
     result = compare_ollama_models(
-        ["model-a", "model-b"], "synthetic prompt", consent=True
+        ["model-a", "model-b"], "synthetic prompt",
+        consent=True, local_model_confirmed=True,
     )
     assert calls == ["model-a", "model-b"]
     assert [row["model"] for row in result] == ["model-a", "model-b"]
@@ -236,8 +239,11 @@ def test_benchmark_requires_consent_and_uses_measured_token_metrics(monkeypatch)
     monkeypatch.setattr(module, "_open_loopback_request", fake_open)
     with pytest.raises(PermissionError):
         benchmark_ollama("synthetic-model", "synthetic prompt")
+    with pytest.raises(PermissionError):
+        benchmark_ollama("synthetic-model", "synthetic prompt", consent=True)
     result = benchmark_ollama(
-        "synthetic-model", "synthetic prompt", consent=True
+        "synthetic-model", "synthetic prompt",
+        consent=True, local_model_confirmed=True,
     )
     assert calls == [("http://127.0.0.1:11434/api/generate", 120.0)]
     assert result.eval_count == 12
@@ -271,7 +277,8 @@ def test_end_to_end_synthetic_model_evaluation_is_opt_in_and_does_not_return_out
     assert calls == []
 
     report = evaluate_ollama_medical_cases(
-        cases, ["model-good", "model-bad"], consent=True
+        cases, ["model-good", "model-bad"],
+        consent=True, local_model_confirmed=True,
     )
     assert len(calls) == 4
     assert report["execution"] == "explicit_opt_in_local_loopback_only"
