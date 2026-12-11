@@ -35,3 +35,11 @@ qualified human review.
 
 No model download, installation, removal, automatic switching, network exposure,
 patient data, copyrighted book text, or model weights are part of this feature.
+
+
+For an explicitly invoked local run, \`create_loopback_ollama_generator(model)\`
+returns a lazy callable for Ollama's non-streaming generation endpoint. It
+validates a literal loopback IP and model identifier before any request, and
+uses no redirect-following behavior. Supply only synthetic fixture text to
+this adapter when comparing models. The factory does not download or install
+a model; the model must already be present locally.
