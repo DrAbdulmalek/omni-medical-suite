@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from unittest.mock import patch
 
 import pytest
@@ -72,7 +71,7 @@ def test_ollama_probe_reads_only_loopback_tags():
             assert (method, path) == ("GET", "/api/tags")
         def getresponse(self): return Response()
         def close(self): pass
-    with patch("packages.ai.local_model_evaluation.http.client.HTTPConnection", Connection) as request:
+    with patch("packages.ai.local_model_evaluation.http.client.HTTPConnection", Connection):
         result = probe_ollama("http://127.0.0.1:11434")
     assert result["models"] == ["qwen3:14b"]
     assert result["read_only"] is True
