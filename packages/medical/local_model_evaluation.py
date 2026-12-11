@@ -90,7 +90,7 @@ def detect_hardware(*, disk_path: str | Path = ".") -> HardwareSnapshot:
     if executable:
         try:
             result = subprocess.run(
-                [executable, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                [executable, "--query-gpu=name,memory.free", "--format=csv,noheader,nounits"],
                 capture_output=True, text=True, timeout=2, check=False,
             )
             if result.returncode == 0 and result.stdout.strip():
@@ -145,11 +145,13 @@ def estimate_model_fit(
     # this model/runtime can split layers or KV cache across those devices.
     pooled_available = available_ram + (available_vram or 0)
     warnings: list[str] = []
+    disk_unknown = False
     if disk_required_bytes is not None:
         if disk_required_bytes < 0:
             raise EvaluationError("disk_required_bytes cannot be negative")
         if hardware.disk_free_bytes is None:
             warnings.append("Free disk space is unknown.")
+            disk_unknown = True
         elif hardware.disk_free_bytes < disk_required_bytes:
             return ModelFit(FitStatus.NO_FIT, required, pooled_available,
                             ("Weights + KV cache + runtime headroom estimate.",),
@@ -163,6 +165,9 @@ def estimate_model_fit(
             "Fit depends on GPU offload; layer placement and runtime allocation are not modeled."
         )
         return ModelFit(FitStatus.CAUTION, required, pooled_available,
+                        ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
+    if disk_unknown:
+        return ModelFit(FitStatus.CAUTION, required, available_ram,
                         ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
     if available_ram < int(required * 1.25):
         warnings.append("Fit is marginal; runtime fragmentation and other processes may cause OOM.")
@@ -247,7 +252,12 @@ def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2
     request = urllib.request.Request(url, headers={"Accept": "application/json"}, method="GET")
     try:
         with _open_loopback_request(request, timeout=timeout) as response:
-            payload = json.loads(response.read(2_000_001).decode("utf-8"))
+            raw = response.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise EvaluationError("Local Ollama probe response exceeded the 2 MB safety limit.")
+            payload = json.loads(raw.decode("utf-8"))
+    except EvaluationError:
+        raise
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise EvaluationError("Local Ollama probe failed or returned invalid JSON.") from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("models", []), list):
