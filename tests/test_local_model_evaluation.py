@@ -184,14 +184,20 @@ def test_end_to_end_synthetic_ollama_evaluation_is_opt_in_and_does_not_return_ou
     import packages.medical.local_model_evaluation as module
 
     cases = [
-        MedicalEvalCase("anatomy", "anatomy", "synthetic source", "عنق الفخذ", ("عنق الفخذ",)),
-        MedicalEvalCase("negation", "negation", "synthetic source", "لا يوجد كسر", ("لا",)),
+        MedicalEvalCase("anatomy", "anatomy", "synthetic anatomy", "عنق الفخذ", ("عنق الفخذ",)),
+        MedicalEvalCase("negation", "negation", "synthetic negation", "لا يوجد كسر", ("لا",)),
     ]
     calls = []
 
     def fake_generate(model, prompt, **kwargs):
         calls.append((model, prompt))
-        response = "عنق الفخذ" if model == "model-good" and prompt == "synthetic source" else "لا يوجد كسر"
+        if model == "model-good":
+            response = {
+                "synthetic anatomy": "عنق الفخذ",
+                "synthetic negation": "لا يوجد كسر",
+            }[prompt]
+        else:
+            response = "لا يوجد كسر"
         return {"response": response}, 123
 
     monkeypatch.setattr(module, "_generate_ollama", fake_generate)
