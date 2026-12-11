@@ -1,0 +1,6 @@
+[
+  {"case_id":"anat-01","category":"anatomy","source":"femoral neck","expected":"عنق الفخذ","protected_spans":["عنق الفخذ"]},
+  {"case_id":"neg-01","category":"negation","source":"No evidence of fracture","expected":"لا يوجد دليل على وجود كسر","protected_spans":["لا"]},
+  {"case_id":"dose-01","category":"dose_units","source":"Administer 0.5 mg IV every 8 hours","expected":"أعطِ 0.5 mg وريدياً كل 8 ساعات","protected_spans":["0.5 mg","IV","8 hours"]},
+  {"case_id":"unit-01","category":"concentration","source":"0.9% sodium chloride","expected":"كلوريد الصوديوم 0.9%","protected_spans":["0.9%"]}
+]
