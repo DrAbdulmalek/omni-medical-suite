@@ -135,3 +135,15 @@ def test_cli_builder_rejects_option_injection_in_model_name(tmp_path):
         build_tbl_cli_args(
             input_path=source, output_path=output, glossary_path=glossary, model="--help"
         )
+
+
+def test_trusted_glossary_still_rejects_phone_number_pii():
+    row = {
+        "source_term": "+1 555 123 4567",
+        "target_term": "رقم هاتف",
+        "status": "trusted",
+        "evidence_type": "explicit_translation",
+        "validation": {"human_validated": True, "semantic_validated": True},
+    }
+    with pytest.raises(GlossaryValidationError, match="Contact details"):
+        build_tbl_glossary([row])
