@@ -6,7 +6,7 @@ from pathlib import Path
 from packages.medical.local_model_evaluation import (
     EvaluationError, FitStatus, HardwareSnapshot, MedicalEvalCase,
     estimate_model_fit, evaluate_medical_outputs, compare_ollama_models,
-    _validated_ollama_url, _NoRedirect,
+    benchmark_ollama, _validated_ollama_url, _NoRedirect, _open_loopback_request,
 )
 
 
@@ -153,3 +153,61 @@ def test_gpu_offload_is_caution_when_layer_placement_is_unknown():
     )
     assert result.status is FitStatus.CAUTION
     assert any("GPU offload" in warning for warning in result.warnings)
+
+
+def test_loopback_requests_disable_environment_proxies(monkeypatch):
+    import urllib.request
+
+    captured = []
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            return (request.full_url, timeout)
+
+    def fake_build_opener(*handlers):
+        captured.extend(handlers)
+        return FakeOpener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_build_opener)
+    result = _open_loopback_request(
+        urllib.request.Request("http://127.0.0.1:11434/api/tags"), timeout=1
+    )
+    assert result == ("http://127.0.0.1:11434/api/tags", 1)
+    assert any(isinstance(handler, urllib.request.ProxyHandler)
+               and handler.proxies == {} for handler in captured)
+    assert any(isinstance(handler, _NoRedirect) for handler in captured)
+
+
+def test_ollama_benchmark_uses_only_measured_token_metrics(monkeypatch):
+    import json
+    import packages.medical.local_model_evaluation as module
+
+    payload = {
+        "response": "synthetic output", "load_duration": 10,
+        "prompt_eval_count": 5, "prompt_eval_duration": 20,
+        "eval_count": 12, "eval_duration": 2_000_000_000,
+        "total_duration": 3_000_000_000,
+    }
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, _limit):
+            return json.dumps(payload).encode("utf-8")
+
+    calls = []
+
+    def fake_open(request, *, timeout):
+        calls.append((request.full_url, timeout))
+        return FakeResponse()
+
+    monkeypatch.setattr(module, "_open_loopback_request", fake_open)
+    result = benchmark_ollama("synthetic-model", "synthetic prompt")
+    assert calls == [("http://127.0.0.1:11434/api/generate", 120.0)]
+    assert result.eval_count == 12
+    assert result.tokens_per_second == 6.0
+    assert result.measured is True
