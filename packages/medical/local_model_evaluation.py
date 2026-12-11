@@ -6,6 +6,7 @@ Benchmark results are engineering measurements, never clinical validation.
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import platform
@@ -171,6 +172,43 @@ def estimate_model_fit(
                     ("Weights + KV cache + runtime headroom estimate.",), tuple(warnings))
 
 
+
+def suggest_safe_context_length(
+    hardware: HardwareSnapshot,
+    *,
+    model_size_bytes: int | None,
+    kv_cache_bytes_per_token: int | None,
+    model_context_limit: int | None,
+    headroom_ratio: float = 0.20,
+) -> dict[str, Any]:
+    """Estimate a RAM-only context ceiling; never changes runtime settings."""
+    values = (model_size_bytes, kv_cache_bytes_per_token, model_context_limit)
+    if (any(not isinstance(value, int) or isinstance(value, bool) or value <= 0 for value in values)
+            or hardware.ram_available_bytes is None
+            or not 0.05 <= headroom_ratio <= 0.80):
+        return {"status": "UNKNOWN", "automatic_context_change": False}
+    usable = int(hardware.ram_available_bytes * (1.0 - headroom_ratio))
+    base_required = int(model_size_bytes * (1.0 + headroom_ratio))
+    remaining = usable - base_required
+    if remaining < kv_cache_bytes_per_token:
+        return {
+            "status": "NO_FIT",
+            "automatic_context_change": False,
+            "reason": "insufficient_memory_for_minimum_context",
+        }
+    suggested = min(remaining // kv_cache_bytes_per_token, model_context_limit)
+    return {
+        "status": "ESTIMATE",
+        "suggested_context_tokens": int(suggested),
+        "model_context_limit": model_context_limit,
+        "usable_ram_bytes": usable,
+        "weights_and_runtime_estimate_bytes": base_required,
+        "kv_cache_bytes_per_token": kv_cache_bytes_per_token,
+        "basis": "ram_only_estimate_not_measurement",
+        "automatic_context_change": False,
+    }
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Prevent a loopback Ollama request from being redirected off-host."""
 
@@ -184,11 +222,17 @@ def _open_loopback_request(request, *, timeout: float):
 
 
 def _validated_ollama_url(base_url: str) -> str:
-    parsed = urllib.parse.urlsplit(base_url)
-    if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "::1", "localhost"}
+    try:
+        parsed = urllib.parse.urlsplit(base_url)
+        host = parsed.hostname
+        port = parsed.port or 11434
+        address = ipaddress.ip_address(host) if host else None
+    except (TypeError, ValueError) as exc:
+        raise EvaluationError("Ollama URL must use a literal loopback IP address and valid port.") from exc
+    if (parsed.scheme != "http" or address is None or not address.is_loopback
             or parsed.username or parsed.password or parsed.query or parsed.fragment
-            or parsed.path not in {"", "/"}):
-        raise EvaluationError("Ollama URL must be plain HTTP on localhost, 127.0.0.1, or ::1 only.")
+            or parsed.path not in {"", "/"} or not 1 <= port <= 65535):
+        raise EvaluationError("Ollama URL must be plain HTTP on literal 127.0.0.1 or ::1 only.")
     return base_url.rstrip("/")
 
 
@@ -208,17 +252,26 @@ def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2
     return {"reachable": True, "model_count": len(payload.get("models", []))}
 
 
-def benchmark_ollama(
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
+
+def _validate_model_id(model: str) -> str:
+    if (not isinstance(model, str) or not _MODEL_ID_RE.fullmatch(model)
+            or ".." in model or model.endswith("/")):
+        raise EvaluationError("Invalid local model identifier.")
+    return model
+
+
+def _generate_ollama(
     model: str,
     synthetic_prompt: str,
     *,
-    base_url: str = "http://127.0.0.1:11434",
-    timeout: float = 120.0,
-) -> OllamaBenchmark:
-    """Run an explicit single synthetic prompt benchmark; never persists prompt/output."""
+    base_url: str,
+    timeout: float,
+) -> tuple[dict[str, Any], int]:
+    """Generate one synthetic response in memory; never persists prompt/output."""
     base = _validated_ollama_url(base_url)
-    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", model):
-        raise EvaluationError("Invalid local model identifier.")
+    _validate_model_id(model)
     if not isinstance(synthetic_prompt, str) or not synthetic_prompt.strip() or len(synthetic_prompt) > 4000:
         raise EvaluationError("A non-empty synthetic prompt of at most 4000 characters is required.")
     if not 1 <= timeout <= 300:
@@ -233,24 +286,47 @@ def benchmark_ollama(
     started = time.perf_counter_ns()
     try:
         with _open_loopback_request(request, timeout=timeout) as response:
-            payload = json.loads(response.read(2_000_001).decode("utf-8"))
+            raw = response.read(2_000_001)
+            if len(raw) > 2_000_000:
+                raise EvaluationError("Local Ollama response exceeded the 2 MB safety limit.")
+            payload = json.loads(raw.decode("utf-8"))
+    except EvaluationError:
+        raise
     except (urllib.error.URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise EvaluationError("Local Ollama benchmark failed or returned invalid JSON.") from exc
+        raise EvaluationError("Local Ollama generation failed or returned invalid JSON.") from exc
     elapsed = time.perf_counter_ns() - started
     if not isinstance(payload, dict) or not isinstance(payload.get("response"), str):
         raise EvaluationError("Local Ollama generation response schema is invalid.")
+    return payload, elapsed
+
+
+def benchmark_ollama(
+    model: str,
+    synthetic_prompt: str,
+    *,
+    base_url: str = "http://127.0.0.1:11434",
+    timeout: float = 120.0,
+    consent: bool = False,
+) -> OllamaBenchmark:
+    """Run an explicitly approved synthetic prompt benchmark; no output is persisted."""
+    if consent is not True:
+        raise PermissionError("Local model benchmarking requires explicit opt-in.")
+    payload, elapsed = _generate_ollama(
+        model, synthetic_prompt, base_url=base_url, timeout=timeout
+    )
     count = payload.get("eval_count")
     duration = payload.get("eval_duration")
     tps = (float(count) * 1_000_000_000 / float(duration)
-           if isinstance(count, int) and count >= 0 and isinstance(duration, int) and duration > 0
+           if isinstance(count, int) and not isinstance(count, bool) and count >= 0
+           and isinstance(duration, int) and not isinstance(duration, bool) and duration > 0
            else None)
     return OllamaBenchmark(
         model=model,
         load_duration_ns=payload.get("load_duration") if isinstance(payload.get("load_duration"), int) else None,
         prompt_eval_count=payload.get("prompt_eval_count") if isinstance(payload.get("prompt_eval_count"), int) else None,
         prompt_eval_duration_ns=payload.get("prompt_eval_duration") if isinstance(payload.get("prompt_eval_duration"), int) else None,
-        eval_count=count if isinstance(count, int) else None,
-        eval_duration_ns=duration if isinstance(duration, int) else None,
+        eval_count=count if isinstance(count, int) and not isinstance(count, bool) else None,
+        eval_duration_ns=duration if isinstance(duration, int) and not isinstance(duration, bool) else None,
         total_duration_ns=payload.get("total_duration") if isinstance(payload.get("total_duration"), int) else elapsed,
         tokens_per_second=tps,
     )
@@ -262,16 +338,57 @@ def compare_ollama_models(
     *,
     base_url: str = "http://127.0.0.1:11434",
     timeout: float = 120.0,
+    consent: bool = False,
 ) -> list[dict[str, Any]]:
     """Benchmark only the explicitly listed local models, sequentially."""
-    if not models or len(models) != len(set(models)):
+    if consent is not True:
+        raise PermissionError("Local model comparison requires explicit opt-in.")
+    if not models or any(not isinstance(model, str) for model in models) or len(models) != len(set(models)):
         raise EvaluationError("Provide a non-empty list of unique, explicit model identifiers.")
+    for model in models:
+        _validate_model_id(model)
     return [
         asdict(benchmark_ollama(
-            model, synthetic_prompt, base_url=base_url, timeout=timeout
+            model, synthetic_prompt, base_url=base_url, timeout=timeout, consent=True
         ))
         for model in models
     ]
+
+
+def evaluate_ollama_medical_cases(
+    cases: Sequence["MedicalEvalCase"],
+    models: Sequence[str],
+    *,
+    base_url: str = "http://127.0.0.1:11434",
+    timeout: float = 120.0,
+    consent: bool = False,
+) -> dict[str, Any]:
+    """Run the same synthetic medical cases on explicitly named local models.
+
+    Generated translations stay in memory for scoring and are not included in
+    the returned report or written to disk.
+    """
+    if consent is not True:
+        raise PermissionError("Synthetic medical model evaluation requires explicit opt-in.")
+    if not cases or len({case.case_id for case in cases}) != len(cases):
+        raise EvaluationError("Provide non-empty synthetic cases with unique identifiers.")
+    if not models or any(not isinstance(model, str) for model in models) or len(models) != len(set(models)):
+        raise EvaluationError("Provide a non-empty list of unique, explicit model identifiers.")
+    for model in models:
+        _validate_model_id(model)
+    outputs_by_model: dict[str, dict[str, str]] = {}
+    for model in models:
+        model_outputs: dict[str, str] = {}
+        for case in cases:
+            payload, _elapsed = _generate_ollama(
+                model, case.source, base_url=base_url, timeout=timeout
+            )
+            model_outputs[case.case_id] = payload["response"]
+        outputs_by_model[model] = model_outputs
+    report = evaluate_medical_outputs(cases, outputs_by_model)
+    report["execution"] = "explicit_opt_in_local_loopback_only"
+    report["generated_text_persisted"] = False
+    return report
 
 
 @dataclass(frozen=True)
