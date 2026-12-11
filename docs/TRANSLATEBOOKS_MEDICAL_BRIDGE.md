@@ -76,6 +76,26 @@ glossary interchange shape and does not copy upstream source or prompts. Keep
 TBL separate. Review AGPL obligations before modifying, hosting, or combining
 it into a distributed/network service. This is a technical note, not legal advice.
 
+## Upstream document-format boundaries
+
+The upstream CLI currently documents TXT, EPUB, SRT, PGN, DOCX, and PDF inputs.
+Its PDF path accepts text PDFs only; scanned PDFs are not OCRed. PDF output is
+reflowed: headings, paragraphs, lists, images, rebuilt ruled tables, paragraph
+colours/background boxes, and font families are retained, but original page
+layout and bold/colour within a sentence are not guaranteed. Multi-column
+layouts are best effort, and PDF refinement is unavailable.
+
+For medical books and reports, route scanned pages through the existing OCR
+pipeline before TBL. Treat the original file as immutable, preserve it beside
+the translated output, and perform a page/section-level human comparison of
+tables, figures, captions, abbreviations, negation, measurements, and drug
+strengths. The Omni adapter only prepares CLI arguments; it does not verify
+TBL's output structure. No live EPUB/DOCX/PDF format-preservation smoke test
+has been run in this PR.
+
+Upstream CLI reference:
+https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md
+
 ## Limitations
 
 This PR does not provide a book translation engine, OCR, or a web UI. It does not wire Omni's checkpoint primitive into TBL's internal chunk lifecycle, directly integrate a dictionary database, or automatically import TBL corrections into Omni. Upstream TBL supplies its own native resume command; a real interrupted-job smoke test remains external. No real medical
