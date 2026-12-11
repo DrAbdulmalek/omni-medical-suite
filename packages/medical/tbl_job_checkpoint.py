@@ -1,0 +1,233 @@
+"""Crash-safe, local checkpoint primitives for long-document translation jobs.
+
+This module is an Omni-owned adapter utility. It does not import or execute TBL.
+Checkpoint files may contain translated text: keep them on a private local disk.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Iterable
+
+
+class CheckpointError(ValueError):
+    """Raised when a checkpoint cannot be safely resumed."""
+
+
+def sha256_text(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _validate_checkpoint_path(path: Path, input_path: Path, glossary_path: Path) -> None:
+    checkpoint = Path(path).resolve()
+    if checkpoint in {Path(input_path).resolve(), Path(glossary_path).resolve()}:
+        raise CheckpointError("Checkpoint path must not overwrite the source document or glossary.")
+
+
+class TranslationJobCheckpoint:
+    """Atomic, idempotent chunk checkpoint with strict resume validation."""
+
+    VERSION = 1
+
+    def __init__(
+        self,
+        path: Path,
+        *,
+        input_sha256: str,
+        glossary_sha256: str,
+        model: str,
+        chunk_hashes: Iterable[str],
+        state: dict,
+    ) -> None:
+        self.path = Path(path)
+        self.input_sha256 = input_sha256
+        self.glossary_sha256 = glossary_sha256
+        self.model = model
+        self.chunk_hashes = tuple(chunk_hashes)
+        self._state = state
+
+    @classmethod
+    def create(
+        cls,
+        path: Path,
+        *,
+        input_path: Path,
+        glossary_path: Path,
+        model: str,
+        chunks: Iterable[str],
+    ) -> "TranslationJobCheckpoint":
+        path = Path(path)
+        input_path, glossary_path = Path(input_path), Path(glossary_path)
+        _validate_checkpoint_path(path, input_path, glossary_path)
+        chunks = tuple(chunks)
+        if (not chunks or not isinstance(model, str) or not model.strip()
+                or any(not isinstance(chunk, str) for chunk in chunks)):
+            raise CheckpointError("A non-empty string chunk list and explicit model are required.")
+        if path.exists():
+            raise FileExistsError(f"Checkpoint already exists: {path}")
+        state = {
+            "version": cls.VERSION,
+            "input_sha256": sha256_file(Path(input_path)),
+            "glossary_sha256": sha256_file(Path(glossary_path)),
+            "model": model.strip(),
+            "chunk_hashes": [sha256_text(chunk) for chunk in chunks],
+            "completed": {},
+            "status": "running",
+        }
+        instance = cls(path, input_sha256=state["input_sha256"],
+                       glossary_sha256=state["glossary_sha256"], model=state["model"],
+                       chunk_hashes=state["chunk_hashes"], state=state)
+        instance._save(exclusive=True)
+        return instance
+
+    @classmethod
+    def resume(
+        cls,
+        path: Path,
+        *,
+        input_path: Path,
+        glossary_path: Path,
+        model: str,
+        chunks: Iterable[str],
+    ) -> "TranslationJobCheckpoint":
+        path = Path(path)
+        input_path, glossary_path = Path(input_path), Path(glossary_path)
+        _validate_checkpoint_path(path, input_path, glossary_path)
+        if not isinstance(model, str) or not model.strip():
+            raise CheckpointError("An explicit model identifier is required for resume.")
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise CheckpointError("Checkpoint is missing, unreadable, or corrupt.") from exc
+        if not isinstance(state, dict):
+            raise CheckpointError("Checkpoint root must be a JSON object.")
+        chunks = tuple(chunks)
+        if not chunks or any(not isinstance(chunk, str) for chunk in chunks):
+            raise CheckpointError("Resume requires a non-empty string chunk plan.")
+        expected = {
+            "version": cls.VERSION,
+            "input_sha256": sha256_file(Path(input_path)),
+            "glossary_sha256": sha256_file(Path(glossary_path)),
+            "model": model.strip(),
+            "chunk_hashes": [sha256_text(chunk) for chunk in chunks],
+        }
+        if any(state.get(key) != value for key, value in expected.items()):
+            raise CheckpointError("Resume rejected: input, glossary, model, or chunk plan changed.")
+        if state.get("status") not in {"running", "complete"} or not isinstance(state.get("completed"), dict):
+            raise CheckpointError("Checkpoint state is invalid.")
+        for raw_index, record in state["completed"].items():
+            try:
+                index = int(raw_index)
+                if str(index) != raw_index:
+                    raise ValueError("non-canonical chunk index")
+                output = record["text"]
+                digest = record["sha256"]
+            except (TypeError, KeyError, ValueError) as exc:
+                raise CheckpointError("Checkpoint contains an invalid chunk record.") from exc
+            if index < 0 or index >= len(chunks) or not isinstance(output, str) or sha256_text(output) != digest:
+                raise CheckpointError("Checkpoint chunk integrity check failed.")
+        if state["status"] == "complete" and len(state["completed"]) != len(chunks):
+            raise CheckpointError("Completed checkpoint is missing chunk records.")
+        if state["status"] == "running" and len(state["completed"]) == len(chunks):
+            raise CheckpointError("Running checkpoint unexpectedly contains every chunk.")
+        return cls(path, input_sha256=expected["input_sha256"],
+                   glossary_sha256=expected["glossary_sha256"], model=expected["model"],
+                   chunk_hashes=expected["chunk_hashes"], state=state)
+
+    def completed_indices(self) -> set[int]:
+        return {int(index) for index in self._state["completed"]}
+
+    def record_chunk(self, index: int, source_text: str, translated_text: str) -> None:
+        if not isinstance(index, int) or isinstance(index, bool):
+            raise CheckpointError("Chunk index must be an integer.")
+        if index < 0 or index >= len(self.chunk_hashes):
+            raise CheckpointError("Chunk index is outside the declared plan.")
+        if not isinstance(source_text, str) or sha256_text(source_text) != self.chunk_hashes[index]:
+            raise CheckpointError("Source chunk does not match the checkpoint plan.")
+        if not isinstance(translated_text, str) or not translated_text.strip():
+            raise CheckpointError("Empty translation cannot be checkpointed.")
+        record = {"text": translated_text, "sha256": sha256_text(translated_text)}
+        previous = self._state["completed"].get(str(index))
+        if previous is not None and previous != record:
+            raise CheckpointError("Refusing to replace an already checkpointed chunk.")
+
+        # Stage the change separately. A failed lock/write/replace must not leave
+        # this in-memory object ahead of the durable checkpoint on disk.
+        prior_state = self._state
+        next_state = dict(prior_state)
+        next_completed = dict(prior_state["completed"])
+        next_completed[str(index)] = record
+        next_state["completed"] = next_completed
+        next_state["status"] = (
+            "complete" if len(next_completed) == len(self.chunk_hashes) else "running"
+        )
+        self._state = next_state
+        try:
+            self._save()
+        except Exception:
+            self._state = prior_state
+            raise
+
+    def assemble(self) -> str:
+        if len(self._state["completed"]) != len(self.chunk_hashes):
+            raise CheckpointError("Cannot assemble: one or more chunks are incomplete.")
+        return "\n\n".join(self._state["completed"][str(i)]["text"] for i in range(len(self.chunk_hashes)))
+
+    def _save(self, *, exclusive: bool = False) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock = self.path.with_suffix(self.path.suffix + ".lock")
+        try:
+            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError as exc:
+            raise CheckpointError("Checkpoint is locked by another writer; no update was made.") from exc
+        try:
+            os.close(descriptor)
+            if exclusive and self.path.exists():
+                raise FileExistsError(f"Checkpoint already exists: {self.path}")
+            if not exclusive and self.path.exists():
+                try:
+                    latest = json.loads(self.path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                    raise CheckpointError("Existing checkpoint became unreadable; update refused.") from exc
+                if not isinstance(latest, dict):
+                    raise CheckpointError("Existing checkpoint root is invalid; update refused.")
+                immutable = ("version", "input_sha256", "glossary_sha256", "model", "chunk_hashes")
+                if any(latest.get(key) != self._state.get(key) for key in immutable):
+                    raise CheckpointError("Checkpoint identity changed during update.")
+                merged = latest.get("completed")
+                if not isinstance(merged, dict):
+                    raise CheckpointError("Existing checkpoint completion map is invalid.")
+                for index, record in self._state["completed"].items():
+                    previous = merged.get(index)
+                    if previous is not None and previous != record:
+                        raise CheckpointError("Concurrent writer recorded a conflicting chunk.")
+                    merged[index] = record
+                self._state["completed"] = merged
+                self._state["status"] = "complete" if len(merged) == len(self.chunk_hashes) else "running"
+            fd, temporary = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=self.path.parent)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    json.dump(self._state, stream, ensure_ascii=False, sort_keys=True)
+                    stream.write("\n")
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, self.path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+        finally:
+            try:
+                lock.unlink()
+            except FileNotFoundError:
+                pass
