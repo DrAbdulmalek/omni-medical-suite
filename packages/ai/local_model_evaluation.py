@@ -227,3 +227,37 @@ def create_loopback_ollama_generator(
             connection.close()
 
     return generate
+
+
+def suggest_safe_context_length(
+    metadata: dict[str, Any],
+    hardware: dict[str, Any],
+    *,
+    safety_fraction: float = 0.20,
+    maximum_context_cap: int = 32768,
+) -> dict[str, Any]:
+    """Estimate a conservative context ceiling; never changes model settings."""
+    size = metadata.get("weights_bytes")
+    kv_per_token = metadata.get("kv_cache_bytes_per_token")
+    available = hardware.get("ram_available_bytes")
+    ratio = metadata.get("runtime_overhead_ratio", 0.20)
+    if (not all(type(value) is int and value > 0 for value in (size, kv_per_token, available, maximum_context_cap))
+            or not isinstance(ratio, (int, float)) or isinstance(ratio, bool)
+            or not math.isfinite(ratio) or ratio < 0 or ratio > 5
+            or not 0 <= safety_fraction < 1):
+        return {"status": "UNKNOWN", "reason": "missing_or_invalid_context_metadata"}
+    usable = int(available * (1 - safety_fraction))
+    base_required = size + int(size * ratio)
+    remaining = usable - base_required
+    if remaining < kv_per_token:
+        return {"status": "NO_FIT", "reason": "insufficient_memory_for_minimum_context"}
+    suggested = min(remaining // kv_per_token, maximum_context_cap)
+    return {
+        "status": "ESTIMATE",
+        "suggested_context_length": int(suggested),
+        "usable_ram_bytes": usable,
+        "weights_and_runtime_estimate_bytes": base_required,
+        "kv_cache_bytes_per_token": kv_per_token,
+        "basis": "estimate_not_measurement",
+        "automatic_context_change": False,
+    }
