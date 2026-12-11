@@ -310,10 +310,13 @@ def benchmark_ollama(
     base_url: str = "http://127.0.0.1:11434",
     timeout: float = 120.0,
     consent: bool = False,
+    local_model_confirmed: bool = False,
 ) -> OllamaBenchmark:
     """Run an explicitly approved synthetic prompt benchmark; no output is persisted."""
-    if consent is not True:
-        raise PermissionError("Local model benchmarking requires explicit opt-in.")
+    if consent is not True or local_model_confirmed is not True:
+        raise PermissionError(
+            "Benchmarking requires opt-in and caller confirmation that the Ollama model is local/offline."
+        )
     payload, elapsed = _generate_ollama(
         model, synthetic_prompt, base_url=base_url, timeout=timeout
     )
@@ -342,17 +345,21 @@ def compare_ollama_models(
     base_url: str = "http://127.0.0.1:11434",
     timeout: float = 120.0,
     consent: bool = False,
+    local_model_confirmed: bool = False,
 ) -> list[dict[str, Any]]:
-    """Benchmark only the explicitly listed local models, sequentially."""
-    if consent is not True:
-        raise PermissionError("Local model comparison requires explicit opt-in.")
+    """Benchmark only explicitly listed, caller-confirmed local models sequentially."""
+    if consent is not True or local_model_confirmed is not True:
+        raise PermissionError(
+            "Model comparison requires opt-in and caller confirmation that every model is local/offline."
+        )
     if not models or any(not isinstance(model, str) for model in models) or len(models) != len(set(models)):
         raise EvaluationError("Provide a non-empty list of unique, explicit model identifiers.")
     for model in models:
         _validate_model_id(model)
     return [
         asdict(benchmark_ollama(
-            model, synthetic_prompt, base_url=base_url, timeout=timeout, consent=True
+            model, synthetic_prompt, base_url=base_url, timeout=timeout,
+            consent=True, local_model_confirmed=True
         ))
         for model in models
     ]
@@ -365,14 +372,17 @@ def evaluate_ollama_medical_cases(
     base_url: str = "http://127.0.0.1:11434",
     timeout: float = 120.0,
     consent: bool = False,
+    local_model_confirmed: bool = False,
 ) -> dict[str, Any]:
     """Run the same synthetic medical cases on explicitly named local models.
 
     Generated translations stay in memory for scoring and are not included in
     the returned report or written to disk.
     """
-    if consent is not True:
-        raise PermissionError("Synthetic medical model evaluation requires explicit opt-in.")
+    if consent is not True or local_model_confirmed is not True:
+        raise PermissionError(
+            "Synthetic evaluation requires opt-in and caller confirmation that every model is local/offline."
+        )
     if not cases or len({case.case_id for case in cases}) != len(cases):
         raise EvaluationError("Provide non-empty synthetic cases with unique identifiers.")
     if not models or any(not isinstance(model, str) for model in models) or len(models) != len(set(models)):
