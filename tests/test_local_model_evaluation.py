@@ -143,3 +143,13 @@ def test_loopback_http_redirects_are_not_followed():
         None, None, 302, "Found", {}, "http://example.invalid/collect"
     )
     assert redirected is None
+
+
+def test_gpu_offload_is_caution_when_layer_placement_is_unknown():
+    result = estimate_model_fit(
+        hardware(ram_available_bytes=2_000_000, gpu_vram_bytes=4_000_000),
+        model_size_bytes=3_000_000, context_tokens=100,
+        kv_cache_bytes_per_token=1000,
+    )
+    assert result.status is FitStatus.CAUTION
+    assert any("GPU offload" in warning for warning in result.warnings)
