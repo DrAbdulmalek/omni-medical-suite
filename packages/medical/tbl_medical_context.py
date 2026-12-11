@@ -36,14 +36,20 @@ def collect_exact_review_candidates(
         source = phrase.strip()
         suggestions: list[tuple[str, str, str]] = []
         for item in tm.lookup_exact(source):
+            target = item.get("target")
+            if not isinstance(target, str) or contains_runtime_pii(target):
+                continue
             suggestions.append((
-                str(item.get("target", "")),
+                target,
                 str(item.get("category", "translation_memory")),
                 str(item.get("provenance", "unknown")),
             ))
         for item in router.lookup_translation_exact(source, "ar"):
+            target = item.get("target")
+            if not isinstance(target, str) or contains_runtime_pii(target):
+                continue
             suggestions.append((
-                str(item.get("target", "")),
+                target,
                 str(item.get("category", "other")),
                 str(item.get("dictionary", "unknown")),
             ))
