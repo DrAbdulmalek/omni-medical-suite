@@ -86,7 +86,7 @@ document or glossary was processed by the CI tests.
 
 ## Local checkpoint and recovery contract
 
-Omni provides \`packages.medical.tbl_job_checkpoint.TranslationJobCheckpoint\`
+Omni provides `packages.medical.tbl_job_checkpoint.TranslationJobCheckpoint`
 as a local adapter primitive. The caller supplies a stable ordered chunk plan,
 the source file, the exact glossary file, and the selected local model id.
 Each completed chunk is persisted with an output digest using atomic replacement.
@@ -101,9 +101,9 @@ upstream-compatible integration smoke test.
 
 ## Specialty TM and dictionary suggestions
 
-\`packages.medical.tbl_medical_context.collect_exact_review_candidates()\`
+`packages.medical.tbl_medical_context.collect_exact_review_candidates()`
 collects exact EN→AR suggestions from Omni's specialty translation memory and
-bilingual dictionary router. Results are marked \`candidate\`, retain provenance,
+bilingual dictionary router. Results are marked `candidate`, retain provenance,
 and have both validation flags false. They are not exported to the TBL glossary.
 Only after an independent human and semantic review changes the source record
 to the established trusted schema can the existing glossary exporter include it.
