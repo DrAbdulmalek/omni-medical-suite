@@ -20,7 +20,7 @@ import math
 import http.client
 
 
-_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,127}$")
 
 
 def valid_model_identifier(value: str) -> bool:
@@ -75,6 +75,8 @@ def estimate_model_fit(
     safety_fraction: float = 0.20,
 ) -> dict[str, Any]:
     """Conservative RAM-only estimate; unknown metadata never reports FIT."""
+    if "model_id" in metadata and not valid_model_identifier(metadata["model_id"]):
+        return {"status": "UNKNOWN", "reason": "malformed_model_identifier"}
     size = metadata.get("weights_bytes")
     kv_per_token = metadata.get("kv_cache_bytes_per_token")
     context = context_length if context_length is not None else metadata.get("context_length")
@@ -90,6 +92,14 @@ def estimate_model_fit(
     kv_bytes = kv_per_token * context
     required = size + runtime + kv_bytes
     usable = int(available * (1 - safety_fraction))
+    disk_required = metadata.get("download_bytes")
+    disk_free = hardware.get("disk_free_bytes")
+    if disk_required is not None:
+        if type(disk_required) is not int or disk_required <= 0 or type(disk_free) is not int:
+            return {"status": "UNKNOWN", "reason": "download_size_or_free_disk_unknown"}
+        if disk_required > disk_free:
+            return {"status": "NO_FIT", "reason": "insufficient_free_disk",
+                    "download_bytes": disk_required, "disk_free_bytes": disk_free}
     return {
         "status": "FIT" if required <= usable else "NO_FIT",
         "weights_bytes": size,
@@ -101,6 +111,7 @@ def estimate_model_fit(
         "context_length": context,
         "basis": "estimate_not_measurement",
         "gpu_memory_included": False,
+        "disk_status": "sufficient" if disk_required is not None else "not_assessed",
     }
 
 
@@ -164,3 +175,9 @@ def run_opt_in_benchmark(
         "measurement_kind": "measured",
         "output_content_retained": False,
     }
+
+
+def require_explicit_download_approval(approved: bool) -> None:
+    """Gate a caller's download action; this module never performs downloads."""
+    if approved is not True:
+        raise PermissionError("Model download requires explicit user approval.")
