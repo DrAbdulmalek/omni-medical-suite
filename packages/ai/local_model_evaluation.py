@@ -179,3 +179,51 @@ def require_explicit_download_approval(approved: bool) -> None:
     """Gate a caller's download action; this module never performs downloads."""
     if approved is not True:
         raise PermissionError("Model download requires explicit user approval.")
+
+
+def create_loopback_ollama_generator(
+    model: str,
+    base_url: str = "http://127.0.0.1:11434",
+    *,
+    timeout: float = 120.0,
+) -> Callable[[str], str]:
+    """Create a lazy local Ollama /api/generate callable; performs no request yet.
+
+    Use synthetic evaluation prompts only. The returned callable never follows
+    redirects, contacts non-loopback hosts, pulls models, or starts Ollama.
+    """
+    if not valid_model_identifier(model):
+        raise ValueError("Malformed local model identifier.")
+    try:
+        parsed = urlsplit(base_url)
+        host = parsed.hostname
+        if (parsed.scheme != "http" or not host or parsed.username or parsed.password
+                or parsed.query or parsed.fragment or parsed.path not in ("", "/")
+                or not ipaddress.ip_address(host).is_loopback):
+            raise ValueError("Only literal HTTP loopback IP URLs are allowed.")
+        port = parsed.port or 11434
+        if not 1 <= port <= 65535:
+            raise ValueError("Invalid Ollama port.")
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Invalid loopback Ollama URL.") from exc
+
+    def generate(prompt: str) -> str:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("A non-empty synthetic prompt is required.")
+        connection = http.client.HTTPConnection(host, port, timeout=timeout)
+        try:
+            body = json.dumps({"model": model, "prompt": prompt, "stream": False}).encode("utf-8")
+            connection.request("POST", "/api/generate", body=body,
+                               headers={"Content-Type": "application/json"})
+            response = connection.getresponse()
+            if response.status != 200:
+                raise RuntimeError("Local Ollama generation request failed.")
+            payload = json.loads(response.read().decode("utf-8"))
+            output = payload.get("response")
+            if not isinstance(output, str):
+                raise ValueError("Malformed local Ollama generation response.")
+            return output
+        finally:
+            connection.close()
+
+    return generate
