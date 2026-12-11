@@ -225,11 +225,14 @@ def _validated_ollama_url(base_url: str) -> str:
     try:
         parsed = urllib.parse.urlsplit(base_url)
         host = parsed.hostname
-        port = parsed.port or 11434
+        port = parsed.port
+        port = 11434 if port is None else port
         address = ipaddress.ip_address(host) if host else None
     except (TypeError, ValueError) as exc:
         raise EvaluationError("Ollama URL must use a literal loopback IP address and valid port.") from exc
-    if (parsed.scheme != "http" or address is None or not address.is_loopback
+    if (parsed.scheme != "http" or address not in {
+            ipaddress.ip_address("127.0.0.1"), ipaddress.ip_address("::1")
+        }
             or parsed.username or parsed.password or parsed.query or parsed.fragment
             or parsed.path not in {"", "/"} or not 1 <= port <= 65535):
         raise EvaluationError("Ollama URL must be plain HTTP on literal 127.0.0.1 or ::1 only.")
