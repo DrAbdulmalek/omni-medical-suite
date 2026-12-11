@@ -167,6 +167,8 @@ class TranslationJobCheckpoint:
                     latest = json.loads(self.path.read_text(encoding="utf-8"))
                 except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                     raise CheckpointError("Existing checkpoint became unreadable; update refused.") from exc
+                if not isinstance(latest, dict):
+                    raise CheckpointError("Existing checkpoint root is invalid; update refused.")
                 immutable = ("version", "input_sha256", "glossary_sha256", "model", "chunk_hashes")
                 if any(latest.get(key) != self._state.get(key) for key in immutable):
                     raise CheckpointError("Checkpoint identity changed during update.")
