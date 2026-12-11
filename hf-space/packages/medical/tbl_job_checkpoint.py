@@ -29,6 +29,12 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _validate_checkpoint_path(path: Path, input_path: Path, glossary_path: Path) -> None:
+    checkpoint = Path(path).resolve()
+    if checkpoint in {Path(input_path).resolve(), Path(glossary_path).resolve()}:
+        raise CheckpointError("Checkpoint path must not overwrite the source document or glossary.")
+
+
 class TranslationJobCheckpoint:
     """Atomic, idempotent chunk checkpoint with strict resume validation."""
 
@@ -62,9 +68,12 @@ class TranslationJobCheckpoint:
         chunks: Iterable[str],
     ) -> "TranslationJobCheckpoint":
         path = Path(path)
+        input_path, glossary_path = Path(input_path), Path(glossary_path)
+        _validate_checkpoint_path(path, input_path, glossary_path)
         chunks = tuple(chunks)
-        if not chunks or not model.strip():
-            raise CheckpointError("A non-empty chunk list and explicit model are required.")
+        if (not chunks or not isinstance(model, str) or not model.strip()
+                or any(not isinstance(chunk, str) for chunk in chunks)):
+            raise CheckpointError("A non-empty string chunk list and explicit model are required.")
         if path.exists():
             raise FileExistsError(f"Checkpoint already exists: {path}")
         state = {
@@ -93,6 +102,10 @@ class TranslationJobCheckpoint:
         chunks: Iterable[str],
     ) -> "TranslationJobCheckpoint":
         path = Path(path)
+        input_path, glossary_path = Path(input_path), Path(glossary_path)
+        _validate_checkpoint_path(path, input_path, glossary_path)
+        if not isinstance(model, str) or not model.strip():
+            raise CheckpointError("An explicit model identifier is required for resume.")
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -100,6 +113,8 @@ class TranslationJobCheckpoint:
         if not isinstance(state, dict):
             raise CheckpointError("Checkpoint root must be a JSON object.")
         chunks = tuple(chunks)
+        if not chunks or any(not isinstance(chunk, str) for chunk in chunks):
+            raise CheckpointError("Resume requires a non-empty string chunk plan.")
         expected = {
             "version": cls.VERSION,
             "input_sha256": sha256_file(Path(input_path)),
@@ -124,6 +139,8 @@ class TranslationJobCheckpoint:
                 raise CheckpointError("Checkpoint chunk integrity check failed.")
         if state["status"] == "complete" and len(state["completed"]) != len(chunks):
             raise CheckpointError("Completed checkpoint is missing chunk records.")
+        if state["status"] == "running" and len(state["completed"]) == len(chunks):
+            raise CheckpointError("Running checkpoint unexpectedly contains every chunk.")
         return cls(path, input_sha256=expected["input_sha256"],
                    glossary_sha256=expected["glossary_sha256"], model=expected["model"],
                    chunk_hashes=expected["chunk_hashes"], state=state)
@@ -132,9 +149,11 @@ class TranslationJobCheckpoint:
         return {int(index) for index in self._state["completed"]}
 
     def record_chunk(self, index: int, source_text: str, translated_text: str) -> None:
+        if not isinstance(index, int) or isinstance(index, bool):
+            raise CheckpointError("Chunk index must be an integer.")
         if index < 0 or index >= len(self.chunk_hashes):
             raise CheckpointError("Chunk index is outside the declared plan.")
-        if sha256_text(source_text) != self.chunk_hashes[index]:
+        if not isinstance(source_text, str) or sha256_text(source_text) != self.chunk_hashes[index]:
             raise CheckpointError("Source chunk does not match the checkpoint plan.")
         if not isinstance(translated_text, str) or not translated_text.strip():
             raise CheckpointError("Empty translation cannot be checkpointed.")
