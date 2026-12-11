@@ -142,9 +142,23 @@ class TranslationJobCheckpoint:
         previous = self._state["completed"].get(str(index))
         if previous is not None and previous != record:
             raise CheckpointError("Refusing to replace an already checkpointed chunk.")
-        self._state["completed"][str(index)] = record
-        self._state["status"] = "complete" if len(self._state["completed"]) == len(self.chunk_hashes) else "running"
-        self._save()
+
+        # Stage the change separately. A failed lock/write/replace must not leave
+        # this in-memory object ahead of the durable checkpoint on disk.
+        prior_state = self._state
+        next_state = dict(prior_state)
+        next_completed = dict(prior_state["completed"])
+        next_completed[str(index)] = record
+        next_state["completed"] = next_completed
+        next_state["status"] = (
+            "complete" if len(next_completed) == len(self.chunk_hashes) else "running"
+        )
+        self._state = next_state
+        try:
+            self._save()
+        except Exception:
+            self._state = prior_state
+            raise
 
     def assemble(self) -> str:
         if len(self._state["completed"]) != len(self.chunk_hashes):
