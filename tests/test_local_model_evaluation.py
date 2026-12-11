@@ -55,7 +55,7 @@ def test_accepts_simple_local_model_identifiers():
 @pytest.mark.parametrize("url", [
     "http://0.0.0.0:11434", "http://192.168.1.20:11434",
     "http://example.com:11434", "http://localhost:11434", "https://127.0.0.1:11434",
-    "http://127.0.0.1:11434/path", "http://user:pass@127.0.0.1:11434",
+    "http://127.0.0.1:11434/path", "http://127.0.0.1:0", "http://user:pass@127.0.0.1:11434",
 ])
 def test_ollama_probe_rejects_non_loopback_or_ambiguous_urls(url):
     result = probe_ollama(url)
