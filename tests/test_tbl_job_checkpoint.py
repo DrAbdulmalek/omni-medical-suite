@@ -93,3 +93,24 @@ def test_checkpoint_refuses_existing_manifest_and_empty_translation(tmp_path):
         TranslationJobCheckpoint.resume(
             path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
         ).record_chunk(0, chunks[0], " ")
+
+
+def test_independent_resumers_merge_non_conflicting_chunk_progress(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    writer_a = TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    writer_b = TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    writer_a.record_chunk(0, chunks[0], "الفصل الأول")
+    writer_b.record_chunk(1, chunks[1], "الفصل الثاني")
+    recovered = TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    assert recovered.completed_indices() == {0, 1}
+    assert recovered.assemble() == "الفصل الأول\n\nالفصل الثاني"
