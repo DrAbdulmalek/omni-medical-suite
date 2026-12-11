@@ -85,3 +85,17 @@ def test_book_context_refuses_existing_glossary_and_output(tmp_path):
             translation_memory=FakeTM(), dictionary_router=FakeRouter(),
         )
     assert glossary.read_text(encoding="utf-8") == "preserve"
+
+
+def test_book_context_rejects_invalid_model_before_creating_glossary(tmp_path):
+    book = tmp_path / "book.txt"
+    book.write_text("synthetic", encoding="utf-8")
+    glossary = tmp_path / "glossary.json"
+    with pytest.raises(GlossaryValidationError, match="model identifier"):
+        prepare_tbl_book_context(
+            input_path=book, output_path=tmp_path / "out.txt",
+            glossary_path=glossary, model="--help",
+            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            translation_memory=FakeTM(), dictionary_router=FakeRouter(),
+        )
+    assert not glossary.exists()
