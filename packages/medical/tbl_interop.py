@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
-_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,127}$")
 
 _ALLOWED_CATEGORIES = {
     "anatomy", "orthopedics", "pharmacology", "pathology", "diagnosis",
