@@ -84,7 +84,7 @@ def estimate_model_fit(
     if not 0 <= safety_fraction < 1:
         return {"status": "UNKNOWN", "reason": "invalid_safety_fraction"}
     ratio = metadata.get("runtime_overhead_ratio", 0.20)
-    if not isinstance(ratio, (int, float)) or not math.isfinite(ratio) or ratio < 0 or ratio > 5:
+    if not isinstance(ratio, (int, float)) or isinstance(ratio, bool) or not math.isfinite(ratio) or ratio < 0 or ratio > 5:
         return {"status": "UNKNOWN", "reason": "invalid_runtime_overhead_ratio"}
     runtime = int(size * ratio)
     kv_bytes = kv_per_token * context
@@ -158,7 +158,7 @@ def run_opt_in_benchmark(
     """Measure an injected local generation callable only after explicit opt-in."""
     if consent is not True:
         raise PermissionError("Benchmark requires explicit opt-in.")
-    if not isinstance(prompt, str) or not prompt.strip() or generated_tokens <= 0:
+    if not isinstance(prompt, str) or not prompt.strip() or type(generated_tokens) is not int or generated_tokens <= 0:
         raise ValueError("A non-empty synthetic prompt and positive token count are required.")
     started = time.perf_counter()
     output = generate(prompt)
