@@ -11,6 +11,7 @@ install, remove, select, or reconfigure models or host services.
   to literal loopback IPs (127.0.0.1 or ::1); hostnames, redirects, LAN and public
   endpoints are rejected. Benchmark and multi-model evaluation calls require an
   explicit `consent=True` argument.
+- Benchmarks and live synthetic case comparisons require an explicit consent flag.
 - The benchmark accepts synthetic prompts only and does not persist prompts
   or generated text. Throughput is reported only when Ollama returns measured
   token counts and durations.
@@ -18,6 +19,7 @@ install, remove, select, or reconfigure models or host services.
   caller-specified local model IDs, reports exact-match and protected-span
   retention, and flags every mismatch for human review. Generated text is held
   in memory only and is omitted from the returned report.
+- GPU-offload fit estimates remain CAUTION unless RAM alone is sufficient; layer placement is not modeled.
 - These scores are not clinical validation, model safety certification, or
   evidence that a model is suitable for patient care.
 
