@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
 _ALLOWED_CATEGORIES = {
     "anatomy", "orthopedics", "pharmacology", "pathology", "diagnosis",
     "procedure", "imaging", "surgery", "general_medical", "other",
@@ -146,8 +148,12 @@ def build_tbl_cli_args(
             raise FileNotFoundError(f"{label} file does not exist: {path}")
     if output_path.exists():
         raise FileExistsError(f"Refusing to overwrite output: {output_path}")
-    if not model.strip():
-        raise GlossaryValidationError("An explicit local model name is required.")
+    if not isinstance(model, str) or not _MODEL_ID_RE.fullmatch(model):
+        raise GlossaryValidationError("A valid explicit local model identifier is required.")
+    for label, language in (("source", source_lang), ("target", target_lang)):
+        if (not isinstance(language, str) or not language.strip() or language.startswith("-")
+                or any(ord(ch) < 32 for ch in language)):
+            raise GlossaryValidationError(f"Invalid {label} language label.")
     return [
         "python", "translate.py",
         "-i", str(input_path),
@@ -156,7 +162,7 @@ def build_tbl_cli_args(
         "-tl", target_lang,
         "--provider", "ollama",
         "-m", model,
-        "--glossary", str(glossary_path),
+        "--glossary", str(glossary_path.resolve()),
     ]
 
 
