@@ -62,7 +62,8 @@ def test_loopback_ollama_url_allowlist():
     for url in (
         "http://0.0.0.0:11434", "http://192.168.1.2:11434",
         "https://127.0.0.1:11434", "http://user@localhost:11434",
-        "http://localhost:11434/api",
+        "http://localhost:11434", "http://example.com:11434",
+        "http://127.0.0.1:99999", "http://localhost:11434/api",
     ):
         try:
             _validated_ollama_url(url)
@@ -126,7 +127,7 @@ def test_comparison_runs_only_explicit_unique_models_sequentially(monkeypatch):
         )
 
     monkeypatch.setattr(module, "benchmark_ollama", fake_benchmark)
-    result = compare_ollama_models(["model-a", "model-b"], "synthetic prompt")
+    result = compare_ollama_models(["model-a", "model-b"], "synthetic prompt", consent=True)
     assert calls == ["model-a", "model-b"]
     assert [row["model"] for row in result] == ["model-a", "model-b"]
     for invalid in ([], ["same", "same"]):
@@ -144,6 +145,70 @@ def test_loopback_http_redirects_are_not_followed():
     )
     assert redirected is None
 
+
+
+
+def test_benchmark_and_comparison_require_explicit_consent(monkeypatch):
+    import packages.medical.local_model_evaluation as module
+
+    called = []
+    monkeypatch.setattr(module, "_generate_ollama", lambda *a, **k: called.append(True))
+    with pytest.raises(PermissionError, match="explicit opt-in"):
+        benchmark_ollama("model-a", "synthetic prompt")
+    with pytest.raises(PermissionError, match="explicit opt-in"):
+        compare_ollama_models(["model-a"], "synthetic prompt")
+    assert called == []
+
+
+def test_safe_context_ceiling_is_estimate_only_and_unknown_fails_closed():
+    estimate = suggest_safe_context_length(
+        hardware(ram_available_bytes=8_000_000_000),
+        model_size_bytes=2_000_000_000,
+        kv_cache_bytes_per_token=100_000,
+        model_context_limit=32768,
+    )
+    assert estimate["status"] == "ESTIMATE"
+    assert 0 < estimate["suggested_context_tokens"] <= 32768
+    assert estimate["automatic_context_change"] is False
+    unknown = suggest_safe_context_length(
+        hardware(ram_available_bytes=None),
+        model_size_bytes=2_000_000_000,
+        kv_cache_bytes_per_token=100_000,
+        model_context_limit=32768,
+    )
+    assert unknown["status"] == "UNKNOWN"
+    assert unknown["automatic_context_change"] is False
+
+
+def test_end_to_end_synthetic_ollama_evaluation_is_opt_in_and_does_not_return_outputs(monkeypatch):
+    import packages.medical.local_model_evaluation as module
+
+    cases = [
+        MedicalEvalCase("anatomy", "anatomy", "synthetic source", "عنق الفخذ", ("عنق الفخذ",)),
+        MedicalEvalCase("negation", "negation", "synthetic source", "لا يوجد كسر", ("لا",)),
+    ]
+    calls = []
+
+    def fake_generate(model, prompt, **kwargs):
+        calls.append((model, prompt))
+        response = "عنق الفخذ" if model == "model-good" and prompt == "synthetic source" else "لا يوجد كسر"
+        return {"response": response}, 123
+
+    monkeypatch.setattr(module, "_generate_ollama", fake_generate)
+    with pytest.raises(PermissionError):
+        evaluate_ollama_medical_cases(cases, ["model-good"])
+    assert calls == []
+
+    report = evaluate_ollama_medical_cases(
+        cases, ["model-good", "model-bad"], consent=True
+    )
+    assert len(calls) == 4
+    assert report["execution"] == "explicit_opt_in_local_loopback_only"
+    assert report["generated_text_persisted"] is False
+    assert report["models"]["model-good"]["exact_match_rate"] == 1.0
+    assert report["models"]["model-bad"]["exact_match_rate"] == 0.5
+    assert all("source" not in row and "output" not in row
+               for model in report["models"].values() for row in model["cases"])
 
 def test_gpu_offload_is_caution_when_layer_placement_is_unknown():
     result = estimate_model_fit(
