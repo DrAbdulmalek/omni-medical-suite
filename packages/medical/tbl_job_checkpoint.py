@@ -97,6 +97,8 @@ class TranslationJobCheckpoint:
             state = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise CheckpointError("Checkpoint is missing, unreadable, or corrupt.") from exc
+        if not isinstance(state, dict):
+            raise CheckpointError("Checkpoint root must be a JSON object.")
         chunks = tuple(chunks)
         expected = {
             "version": cls.VERSION,
@@ -112,12 +114,16 @@ class TranslationJobCheckpoint:
         for raw_index, record in state["completed"].items():
             try:
                 index = int(raw_index)
+                if str(index) != raw_index:
+                    raise ValueError("non-canonical chunk index")
                 output = record["text"]
                 digest = record["sha256"]
             except (TypeError, KeyError, ValueError) as exc:
                 raise CheckpointError("Checkpoint contains an invalid chunk record.") from exc
             if index < 0 or index >= len(chunks) or not isinstance(output, str) or sha256_text(output) != digest:
                 raise CheckpointError("Checkpoint chunk integrity check failed.")
+        if state["status"] == "complete" and len(state["completed"]) != len(chunks):
+            raise CheckpointError("Completed checkpoint is missing chunk records.")
         return cls(path, input_sha256=expected["input_sha256"],
                    glossary_sha256=expected["glossary_sha256"], model=expected["model"],
                    chunk_hashes=expected["chunk_hashes"], state=state)
