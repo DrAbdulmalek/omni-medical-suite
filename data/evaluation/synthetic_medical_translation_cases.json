@@ -1,0 +1,65 @@
+[
+  {
+    "id": "anatomy-femoral-neck",
+    "category": "anatomy",
+    "source": "The femoral neck is intact.",
+    "required_output": ["عنق الفخذ"],
+    "protected_literals": []
+  },
+  {
+    "id": "anatomy-acetabulum",
+    "category": "anatomy",
+    "source": "The acetabular roof is preserved.",
+    "required_output": ["الحُقّ"],
+    "protected_literals": []
+  },
+  {
+    "id": "negation-no-fracture",
+    "category": "negation",
+    "source": "No evidence of fracture.",
+    "required_output": ["لا", "كسر"],
+    "protected_literals": []
+  },
+  {
+    "id": "negation-without-dislocation",
+    "category": "negation",
+    "source": "There is no dislocation.",
+    "required_output": ["لا", "خلع"],
+    "protected_literals": []
+  },
+  {
+    "id": "dose-decimal",
+    "category": "dose",
+    "source": "Administer 0.5 mg twice daily.",
+    "required_output": ["مرتين"],
+    "protected_literals": ["0.5 mg"]
+  },
+  {
+    "id": "concentration",
+    "category": "units",
+    "source": "The solution contains 2 mg/mL.",
+    "required_output": ["محلول"],
+    "protected_literals": ["2 mg/mL"]
+  },
+  {
+    "id": "route",
+    "category": "route_frequency",
+    "source": "Give the medicine intravenously every 8 hours.",
+    "required_output": ["وريدي", "كل 8 ساعات"],
+    "protected_literals": ["8"]
+  },
+  {
+    "id": "arabic_indic_dose",
+    "category": "arabic_indic_numerals",
+    "source": "الجرعة ٢٥ ملغ كل ٨ ساعات.",
+    "required_output": ["الجرعة"],
+    "protected_literals": ["٢٥ ملغ", "٨"]
+  },
+  {
+    "id": "decimal_comma",
+    "category": "decimal_separator",
+    "source": "The dose is 0,5 mg.",
+    "required_output": ["الجرعة"],
+    "protected_literals": ["0,5 mg"]
+  }
+]
