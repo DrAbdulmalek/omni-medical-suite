@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from packages.medical.local_model_evaluation import (
     EvaluationError, FitStatus, HardwareSnapshot, MedicalEvalCase,
     estimate_model_fit, evaluate_medical_outputs, compare_ollama_models,
@@ -69,17 +72,14 @@ def test_loopback_ollama_url_allowlist():
 
 
 def test_synthetic_medical_comparison_preserves_anatomy_negation_and_dose_units():
+    fixture_path = Path(__file__).parent / "fixtures" / "local_model_medical_eval.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     cases = [
-        MedicalEvalCase("anat-01", "anatomy", "femoral neck",
-                        "عنق الفخذ", ("عنق الفخذ",)),
-        MedicalEvalCase("neg-01", "negation", "No evidence of fracture",
-                        "لا يوجد دليل على وجود كسر", ("لا",)),
-        MedicalEvalCase("dose-01", "dose_units", "Administer 0.5 mg IV every 8 hours",
-                        "أعطِ 0.5 mg وريدياً كل 8 ساعات", ("0.5 mg", "IV", "8 hours")),
-        MedicalEvalCase("unit-01", "concentration", "0.9% sodium chloride",
-                        "كلوريد الصوديوم 0.9%", ("0.9%",)),
-        MedicalEvalCase("arabic-numeral-01", "dose_units", "5 mg",
-                        "٥ ملغ", ("٥ ملغ",)),
+        MedicalEvalCase(
+            item["case_id"], item["category"], item["source"],
+            item["expected"], tuple(item.get("protected_spans", [])),
+        )
+        for item in fixture
     ]
     report = evaluate_medical_outputs(cases, {
         "model-good": {case.case_id: case.expected for case in cases},
@@ -88,6 +88,7 @@ def test_synthetic_medical_comparison_preserves_anatomy_negation_and_dose_units(
             "neg-01": "يوجد دليل على وجود كسر",
             "dose-01": "أعطِ 5 mg فموياً كل 12 ساعة",
             "unit-01": "كلوريد الصوديوم 9%",
+            "arabic-numeral-01": "٥٠ ملغ",
         },
     })
     good = report["models"]["model-good"]
