@@ -38,11 +38,14 @@ def prepare_tbl_book_context(
     model: str,
     approved_glossary_rows: Iterable[Mapping[str, Any]],
     terminology_phrases: Iterable[str],
+    approved_to_create_glossary: bool = False,
     specialty: str = "general_medical",
     translation_memory: ExactTranslationMemory | None = None,
     dictionary_router: SpecialtyDictionaryRouter | None = None,
 ) -> TBLBookContext:
     """Build trusted glossary + separate review queue; never executes TBL."""
+    if approved_to_create_glossary is not True:
+        raise PermissionError("Explicit approval is required to create the local TBL glossary.")
     if not input_path.is_file():
         raise FileNotFoundError(f"Book input does not exist: {input_path}")
     if not isinstance(model, str) or ".." in model or not _MODEL_ID_RE.fullmatch(model):
