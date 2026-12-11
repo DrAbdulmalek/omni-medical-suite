@@ -143,7 +143,7 @@ class TranslationJobCheckpoint:
     def assemble(self) -> str:
         if len(self._state["completed"]) != len(self.chunk_hashes):
             raise CheckpointError("Cannot assemble: one or more chunks are incomplete.")
-        return "\\n\\n".join(self._state["completed"][str(i)]["text"] for i in range(len(self.chunk_hashes)))
+        return "\n\n".join(self._state["completed"][str(i)]["text"] for i in range(len(self.chunk_hashes)))
 
     def _save(self, *, exclusive: bool = False) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,7 +158,7 @@ class TranslationJobCheckpoint:
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
                     json.dump(self._state, stream, ensure_ascii=False, sort_keys=True)
-                    stream.write("\\n")
+                    stream.write("\n")
                     stream.flush()
                     os.fsync(stream.fileno())
                 if exclusive and self.path.exists():
