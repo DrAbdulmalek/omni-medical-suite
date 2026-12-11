@@ -16,13 +16,15 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 import json
+import math
+import http.client
 
 
 _MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 
 
 def valid_model_identifier(value: str) -> bool:
-    return isinstance(value, str) and bool(_MODEL_ID_RE.fullmatch(value))
+    return isinstance(value, str) and ".." not in value and bool(_MODEL_ID_RE.fullmatch(value))
 
 
 def _memory_bytes() -> tuple[int | None, int | None]:
@@ -77,11 +79,14 @@ def estimate_model_fit(
     kv_per_token = metadata.get("kv_cache_bytes_per_token")
     context = context_length if context_length is not None else metadata.get("context_length")
     available = hardware.get("ram_available_bytes")
-    if not all(isinstance(v, int) and v > 0 for v in (size, kv_per_token, context, available)):
+    if not all(type(v) is int and v > 0 for v in (size, kv_per_token, context, available)):
         return {"status": "UNKNOWN", "reason": "missing_or_invalid_weights_kv_context_or_available_ram"}
     if not 0 <= safety_fraction < 1:
         return {"status": "UNKNOWN", "reason": "invalid_safety_fraction"}
-    runtime = int(size * float(metadata.get("runtime_overhead_ratio", 0.20)))
+    ratio = metadata.get("runtime_overhead_ratio", 0.20)
+    if not isinstance(ratio, (int, float)) or not math.isfinite(ratio) or ratio < 0 or ratio > 5:
+        return {"status": "UNKNOWN", "reason": "invalid_runtime_overhead_ratio"}
+    runtime = int(size * ratio)
     kv_bytes = kv_per_token * context
     required = size + runtime + kv_bytes
     usable = int(available * (1 - safety_fraction))
@@ -100,27 +105,28 @@ def estimate_model_fit(
 
 
 def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2.0) -> dict[str, Any]:
-    """Read-only GET /api/tags, strictly limited to IPv4/IPv6 loopback."""
+    """Read-only GET /api/tags, strictly limited to literal loopback IPs."""
     try:
         parsed = urlsplit(base_url)
         host = parsed.hostname
         if (parsed.scheme != "http" or not host or parsed.username or parsed.password
                 or parsed.query or parsed.fragment or parsed.path not in ("", "/")):
-            raise ValueError("Only plain HTTP loopback URLs are allowed.")
-        loopback = host.lower() == "localhost"
-        if not loopback:
-            loopback = ipaddress.ip_address(host).is_loopback
-        if not loopback:
+            raise ValueError("Only plain HTTP loopback IP URLs are allowed.")
+        if not ipaddress.ip_address(host).is_loopback:
             raise ValueError("Ollama probe rejected non-loopback host.")
         port = parsed.port or 11434
         if not 1 <= port <= 65535:
             raise ValueError("Invalid Ollama port.")
     except (ValueError, TypeError) as exc:
         return {"available": False, "error": str(exc), "network_scope": "loopback_only"}
-    url = f"http://{host}:{port}/api/tags"
+    connection = None
     try:
-        with urlopen(url, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        connection = http.client.HTTPConnection(host, port, timeout=timeout)
+        connection.request("GET", "/api/tags")
+        response = connection.getresponse()
+        if response.status != 200:
+            return {"available": False, "error": "HTTPStatusError", "network_scope": "loopback_only"}
+        payload = json.loads(response.read().decode("utf-8"))
         models = payload.get("models", [])
         if not isinstance(models, list):
             raise ValueError("Malformed Ollama tags response.")
@@ -128,6 +134,9 @@ def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2
         return {"available": True, "models": names, "network_scope": "loopback_only", "read_only": True}
     except Exception as exc:
         return {"available": False, "error": type(exc).__name__, "network_scope": "loopback_only"}
+    finally:
+        if connection is not None:
+            connection.close()
 
 
 def run_opt_in_benchmark(
