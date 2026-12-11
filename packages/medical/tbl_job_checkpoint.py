@@ -154,6 +154,26 @@ class TranslationJobCheckpoint:
             raise CheckpointError("Checkpoint is locked by another writer; no update was made.") from exc
         try:
             os.close(descriptor)
+            if exclusive and self.path.exists():
+                raise FileExistsError(f"Checkpoint already exists: {self.path}")
+            if not exclusive and self.path.exists():
+                try:
+                    latest = json.loads(self.path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                    raise CheckpointError("Existing checkpoint became unreadable; update refused.") from exc
+                immutable = ("version", "input_sha256", "glossary_sha256", "model", "chunk_hashes")
+                if any(latest.get(key) != self._state.get(key) for key in immutable):
+                    raise CheckpointError("Checkpoint identity changed during update.")
+                merged = latest.get("completed")
+                if not isinstance(merged, dict):
+                    raise CheckpointError("Existing checkpoint completion map is invalid.")
+                for index, record in self._state["completed"].items():
+                    previous = merged.get(index)
+                    if previous is not None and previous != record:
+                        raise CheckpointError("Concurrent writer recorded a conflicting chunk.")
+                    merged[index] = record
+                self._state["completed"] = merged
+                self._state["status"] = "complete" if len(merged) == len(self.chunk_hashes) else "running"
             fd, temporary = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=self.path.parent)
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as stream:
@@ -161,8 +181,6 @@ class TranslationJobCheckpoint:
                     stream.write("\n")
                     stream.flush()
                     os.fsync(stream.fileno())
-                if exclusive and self.path.exists():
-                    raise FileExistsError(f"Checkpoint already exists: {self.path}")
                 os.replace(temporary, self.path)
             finally:
                 if os.path.exists(temporary):
