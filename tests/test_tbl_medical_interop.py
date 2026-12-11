@@ -125,3 +125,13 @@ def test_tbl_native_resume_command_is_built_without_execution():
 def test_tbl_native_resume_rejects_malformed_job_identifiers(resume_id):
     with pytest.raises(GlossaryValidationError, match="resume"):
         build_tbl_resume_args(resume_id)
+
+
+def test_cli_builder_rejects_option_injection_in_model_name(tmp_path):
+    source, glossary, output = tmp_path / "book.txt", tmp_path / "glossary.json", tmp_path / "out.txt"
+    source.write_text("synthetic", encoding="utf-8")
+    glossary.write_text("{}", encoding="utf-8")
+    with pytest.raises(GlossaryValidationError, match="model identifier"):
+        build_tbl_cli_args(
+            input_path=source, output_path=output, glossary_path=glossary, model="--help"
+        )
