@@ -160,6 +160,8 @@ def estimate_model_fit(
                             ("Insufficient free disk space for the declared artifact.",))
         else:
             disk_unknown = False
+    else:
+        warnings.append("Required artifact size is unknown; disk fit cannot be established.")
     if available_ram < required and pooled_available < required:
         return ModelFit(FitStatus.NO_FIT, required, pooled_available,
                         ("Weights + KV cache + runtime headroom estimate.",),
