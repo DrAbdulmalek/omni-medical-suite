@@ -114,3 +114,21 @@ def test_independent_resumers_merge_non_conflicting_chunk_progress(tmp_path):
     )
     assert recovered.completed_indices() == {0, 1}
     assert recovered.assemble() == "الفصل الأول\n\nالفصل الثاني"
+
+
+@pytest.mark.parametrize("change", ["glossary", "chunk_plan"])
+def test_resume_rejects_changed_glossary_or_chunk_plan(tmp_path, change):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    if change == "glossary":
+        glossary.write_text('{"terms":[]}', encoding="utf-8")
+        next_chunks = chunks
+    else:
+        next_chunks = [chunks[0], "different second chunk"]
+    with pytest.raises(CheckpointError, match="Resume rejected"):
+        TranslationJobCheckpoint.resume(
+            path, input_path=source, glossary_path=glossary, model="model", chunks=next_chunks
+        )
