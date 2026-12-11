@@ -130,8 +130,9 @@ already-approved trusted term rows to the TBL glossary and collects exact
 specialty TM/dictionary matches into a separate review-candidate list. The
 candidate list is not written into the glossary and is not automatically
 injected into the book job. A reviewer must independently validate and promote
-a suggestion before a later export. The helper refuses existing glossary/output
-files and does not execute TBL or manage its internal chunk loop.
+a suggestion before a later export. Creating the glossary requires the explicit
+`approved_to_create_glossary=True` approval argument. The helper refuses existing
+glossary/output files and does not execute TBL or manage its internal chunk loop.
 
 The Omni checkpoint primitive remains separately testable. Its state is not
 represented as an upstream TBL checkpoint, and no claim of real TBL runtime
