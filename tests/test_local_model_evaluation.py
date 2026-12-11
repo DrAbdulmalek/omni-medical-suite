@@ -153,3 +153,13 @@ def test_safe_context_estimate_fails_closed_when_memory_is_insufficient():
         {"ram_available_bytes": 1000},
     )
     assert result["status"] == "NO_FIT"
+
+
+@pytest.mark.parametrize("safety_fraction", ["0.2", True, float("nan"), 1.0])
+def test_model_fit_rejects_invalid_safety_fraction(safety_fraction):
+    result = estimate_model_fit(
+        {"weights_bytes": 100, "kv_cache_bytes_per_token": 1, "context_length": 10},
+        {"ram_available_bytes": 1000},
+        safety_fraction=safety_fraction,
+    )
+    assert result["status"] == "UNKNOWN"
