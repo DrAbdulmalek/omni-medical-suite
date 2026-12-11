@@ -5,14 +5,19 @@ install, remove, select, or reconfigure models or host services.
 
 - Hardware detection is best-effort; unavailable fields remain unknown.
 - Model-fit calculations include declared weights, context KV-cache, and a
-  configurable headroom. Unknown metadata yields UNKNOWN, never FIT.
-- Ollama probing and generation benchmarks are opt-in and allow only HTTP
-  loopback endpoints (localhost, 127.0.0.1, ::1).
+  configurable headroom. Unknown metadata yields UNKNOWN, never FIT. The optional
+  context ceiling is a RAM-only estimate and never changes runtime settings.
+- Ollama probing and generation benchmarks are opt-in and allow only plain HTTP
+  to literal loopback IPs (127.0.0.1 or ::1); hostnames, redirects, LAN and public
+  endpoints are rejected. Benchmark and multi-model evaluation calls require an
+  explicit `consent=True` argument.
 - The benchmark accepts synthetic prompts only and does not persist prompts
   or generated text. Throughput is reported only when Ollama returns measured
   token counts and durations.
-- Medical evaluation uses synthetic reference cases and reports exact-match
-  and protected-span retention. Any mismatch is flagged for human review.
+- Medical evaluation runs the same synthetic cases sequentially against only
+  caller-specified local model IDs, reports exact-match and protected-span
+  retention, and flags every mismatch for human review. Generated text is held
+  in memory only and is omitted from the returned report.
 - These scores are not clinical validation, model safety certification, or
   evidence that a model is suitable for patient care.
 
