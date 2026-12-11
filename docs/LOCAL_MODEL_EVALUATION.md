@@ -15,6 +15,12 @@ runtime-overhead estimate and safety headroom. Missing or invalid metadata
 returns `UNKNOWN`; the estimator does not count unknown VRAM as available.
 All values are estimates, not measured requirements.
 
+
+\`suggest_safe_context_length(metadata, hardware)\` estimates a conservative
+context ceiling from available RAM, weight size, runtime overhead, KV-cache
+bytes per token, and the model's declared context limit. It only returns a
+suggestion; it never changes the model's context setting automatically.
+
 ## Ollama probe
 
 `probe_ollama()` performs a read-only `GET /api/tags` only against IPv4/IPv6
