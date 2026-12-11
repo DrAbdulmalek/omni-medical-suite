@@ -5,7 +5,7 @@ install, remove, select, or reconfigure models or host services.
 
 - Hardware detection is best-effort; unavailable fields remain unknown.
 - Model-fit calculations include declared weights, context KV-cache, and a
-  configurable headroom. Unknown metadata yields UNKNOWN, never FIT. The optional
+  configurable headroom. Unknown model metadata yields UNKNOWN; unknown required disk capacity yields CAUTION, never FIT. The optional
   context ceiling is a RAM-only estimate and never changes runtime settings.
 - Ollama probing and generation benchmarks are opt-in and allow only plain HTTP
   to literal loopback IPs (127.0.0.1 or ::1); hostnames, redirects, LAN and public
