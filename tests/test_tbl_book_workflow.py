@@ -99,3 +99,31 @@ def test_book_context_rejects_invalid_model_before_creating_glossary(tmp_path):
             translation_memory=FakeTM(), dictionary_router=FakeRouter(),
         )
     assert not glossary.exists()
+
+
+def test_book_context_rejects_model_path_traversal_before_writing_glossary(tmp_path):
+    book = tmp_path / "book.txt"
+    book.write_text("synthetic", encoding="utf-8")
+    glossary = tmp_path / "glossary.json"
+    with pytest.raises(GlossaryValidationError, match="model identifier"):
+        prepare_tbl_book_context(
+            input_path=book, output_path=tmp_path / "out.txt",
+            glossary_path=glossary, model="namespace/../../escape",
+            approved_glossary_rows=[approved_row()], terminology_phrases=[],
+            translation_memory=FakeTM(), dictionary_router=FakeRouter(),
+        )
+    assert not glossary.exists()
+
+
+def test_book_context_rejects_same_glossary_and_output_path(tmp_path):
+    book = tmp_path / "book.txt"
+    book.write_text("synthetic", encoding="utf-8")
+    shared = tmp_path / "shared.json"
+    with pytest.raises(GlossaryValidationError, match="must be different"):
+        prepare_tbl_book_context(
+            input_path=book, output_path=shared, glossary_path=shared,
+            model="qwen3:14b", approved_glossary_rows=[approved_row()],
+            terminology_phrases=[], translation_memory=FakeTM(),
+            dictionary_router=FakeRouter(),
+        )
+    assert not shared.exists()
