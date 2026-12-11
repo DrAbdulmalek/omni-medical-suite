@@ -87,6 +87,7 @@ def test_loopback_ollama_url_requires_literal_loopback_ip():
         "http://0.0.0.0:11434", "http://192.168.1.2:11434",
         "https://127.0.0.1:11434", "http://localhost:11434",
         "http://example.com:11434", "http://127.0.0.1:99999",
+        "http://127.0.0.1:0", "http://127.0.0.2:11434",
         "http://127.0.0.1:11434/api", "http://user@127.0.0.1:11434",
     ):
         with pytest.raises(EvaluationError):
