@@ -11,6 +11,7 @@ from packages.ai.local_model_evaluation import (
     run_opt_in_benchmark,
     valid_model_identifier,
     require_explicit_download_approval,
+    create_loopback_ollama_generator,
 )
 
 
@@ -99,3 +100,32 @@ def test_model_fit_rejects_insufficient_disk_and_download_requires_approval():
     with pytest.raises(PermissionError):
         require_explicit_download_approval(False)
     assert require_explicit_download_approval(True) is None
+
+
+def test_loopback_ollama_generator_is_lazy_and_posts_only_to_loopback():
+    class Response:
+        status = 200
+        def read(self): return b'{"response":"عنق الفخذ"}'
+    class Connection:
+        calls = []
+        def __init__(self, host, port, timeout):
+            assert host == "127.0.0.1"
+            assert port == 11434
+        def request(self, method, path, body, headers):
+            self.calls.append((method, path, json.loads(body.decode("utf-8"))))
+        def getresponse(self): return Response()
+        def close(self): pass
+    with patch("packages.ai.local_model_evaluation.http.client.HTTPConnection", Connection):
+        translate = create_loopback_ollama_generator("qwen3:14b")
+        assert Connection.calls == []
+        assert translate("synthetic femoral neck") == "عنق الفخذ"
+    assert Connection.calls == [
+        ("POST", "/api/generate", {"model": "qwen3:14b", "prompt": "synthetic femoral neck", "stream": False})
+    ]
+
+
+def test_loopback_ollama_generator_rejects_remote_endpoint_and_bad_model():
+    with pytest.raises(ValueError):
+        create_loopback_ollama_generator("qwen3:14b", "http://10.0.0.2:11434")
+    with pytest.raises(ValueError):
+        create_loopback_ollama_generator("../bad")
