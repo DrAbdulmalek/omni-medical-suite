@@ -219,7 +219,8 @@ def test_model_comparison_is_explicit_sequential_and_requires_consent(monkeypatc
     for invalid in ([], ["same", "same"]):
         with pytest.raises(EvaluationError):
             compare_ollama_models(
-                invalid, "synthetic prompt", consent=True, local_model_confirmed=True
+                invalid, "synthetic prompt", consent=True, local_model_confirmed=True,
+                synthetic_data_confirmed=True,
             )
 
 
