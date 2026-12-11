@@ -45,7 +45,7 @@ def test_low_disk_space_is_no_fit_even_if_memory_fits():
 
 def test_marginal_fit_is_caution_not_fit():
     result = estimate_model_fit(
-        hardware(ram_available_bytes=2_500_000),
+        hardware(ram_available_bytes=2_200_000),
         model_size_bytes=1_500_000, context_tokens=100,
         kv_cache_bytes_per_token=1000, headroom_ratio=0.20,
     )
