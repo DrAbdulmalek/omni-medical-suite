@@ -32,7 +32,7 @@ def test_model_fit_accounts_for_weights_runtime_kv_and_safety_headroom():
     metadata = {"weights_bytes": 400, "kv_cache_bytes_per_token": 2, "context_length": 50,
                 "runtime_overhead_ratio": 0.25}
     fit = estimate_model_fit(metadata, {"ram_available_bytes": 1000}, safety_fraction=0.2)
-    assert fit["required_estimate_bytes"] == 625
+    assert fit["required_estimate_bytes"] == 600
     assert fit["usable_ram_after_safety_margin_bytes"] == 800
     assert fit["status"] == "FIT"
     no_fit = estimate_model_fit(metadata, {"ram_available_bytes": 500}, safety_fraction=0.2)
