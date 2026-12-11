@@ -128,11 +128,13 @@ def estimate_model_fit(
     """Conservative fit estimate; missing architecture data never yields FIT."""
     if not 0.05 <= headroom_ratio <= 0.80:
         raise EvaluationError("headroom_ratio must be between 0.05 and 0.80")
-    if (model_size_bytes is None or context_tokens is None
-            or kv_cache_bytes_per_token is None
-            or min(model_size_bytes, context_tokens, kv_cache_bytes_per_token) <= 0):
+    required_values = (model_size_bytes, context_tokens, kv_cache_bytes_per_token)
+    if any(
+        not isinstance(value, int) or isinstance(value, bool) or value <= 0
+        for value in required_values
+    ):
         return ModelFit(FitStatus.UNKNOWN, None, None, (),
-                        ("Model size, context, or KV-cache metadata is unknown.",))
+                        ("Model size, context, or KV-cache metadata is unknown or invalid.",))
     weights_and_cache = model_size_bytes + context_tokens * kv_cache_bytes_per_token
     required = int(weights_and_cache * (1.0 + headroom_ratio))
     available_ram = hardware.ram_available_bytes
@@ -145,17 +147,19 @@ def estimate_model_fit(
     # this model/runtime can split layers or KV cache across those devices.
     pooled_available = available_ram + (available_vram or 0)
     warnings: list[str] = []
-    disk_unknown = False
+    disk_unknown = True
     if disk_required_bytes is not None:
-        if disk_required_bytes < 0:
-            raise EvaluationError("disk_required_bytes cannot be negative")
+        if (not isinstance(disk_required_bytes, int) or isinstance(disk_required_bytes, bool)
+                or disk_required_bytes < 0):
+            raise EvaluationError("disk_required_bytes must be a non-negative integer")
         if hardware.disk_free_bytes is None:
             warnings.append("Free disk space is unknown.")
-            disk_unknown = True
         elif hardware.disk_free_bytes < disk_required_bytes:
             return ModelFit(FitStatus.NO_FIT, required, pooled_available,
                             ("Weights + KV cache + runtime headroom estimate.",),
                             ("Insufficient free disk space for the declared artifact.",))
+        else:
+            disk_unknown = False
     if available_ram < required and pooled_available < required:
         return ModelFit(FitStatus.NO_FIT, required, pooled_available,
                         ("Weights + KV cache + runtime headroom estimate.",),
