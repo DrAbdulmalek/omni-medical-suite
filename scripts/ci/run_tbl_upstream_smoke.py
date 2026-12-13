@@ -40,14 +40,20 @@ def _read_job(db_path: Path):
                 "ORDER BY chunk_index",
                 (row[0],),
             ).fetchall()
+            try:
+                current_chunk_index = int(progress.get("current_chunk_index", -1))
+            except (TypeError, ValueError):
+                current_chunk_index = -1
+            highest_saved = max((int(index) for index, _ in chunks), default=-1)
             return {
                 "id": row[0],
                 "status": row[1],
                 "total": int(progress.get("total_chunks") or 0),
-                "current_chunk_index": int(progress.get("current_chunk_index", -1)),
+                "current_chunk_index": current_chunk_index,
+                "cursor_caught_up": current_chunk_index >= highest_saved,
                 "completed": chunks,
             }
-    except (sqlite3.Error, json.JSONDecodeError, OSError):
+    except (sqlite3.Error, json.JSONDecodeError, OSError, TypeError, ValueError):
         return None
 
 
@@ -176,20 +182,16 @@ def main() -> int:
                     # separate SQLite commits. Do not kill between those
                     # commits: resume would legitimately see a stale cursor
                     # and re-run a chunk that was already written.
-                    highest_saved = max(
-                        (int(index) for index, _ in checkpoint["completed"]),
-                        default=-1,
-                    )
-                    cursor_caught_up = checkpoint["current_chunk_index"] >= highest_saved
-                    if 0 < done < checkpoint["total"] and cursor_caught_up:
+                    if (0 < done < checkpoint["total"]
+                            and checkpoint["cursor_caught_up"]):
                         break
                 if process.poll() is not None:
                     break
                 time.sleep(0.5)
 
-            if not checkpoint or checkpoint["total"] <= 1 or not (
-                0 < len(checkpoint["completed"]) < checkpoint["total"]
-            ):
+            if (not checkpoint or checkpoint["total"] <= 1
+                    or not (0 < len(checkpoint["completed"]) < checkpoint["total"])
+                    or not checkpoint["cursor_caught_up"]):
                 if process.poll() is None:
                     process.kill()
                     process.wait(timeout=20)
