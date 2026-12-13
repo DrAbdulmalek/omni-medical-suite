@@ -11,11 +11,12 @@ import os
 import re
 import tempfile
 from pathlib import Path
+from typing import Iterable
+
 if os.name == "nt":
     import msvcrt
 else:
     import fcntl
-from typing import Iterable
 
 
 class CheckpointError(ValueError):
