@@ -80,6 +80,10 @@ jobs:
         # black --check is informational for now; critical flake8 errors above are the gate
 
   tbl-upstream-runtime:
+    # The job executes a separately fetched upstream application. Give it no
+    # write-capable repository token and do not persist checkout credentials.
+    permissions:
+      contents: read
     # This job is intentionally scoped to the TBL bridge PR. The workflow file
     # already exists on main, so GitHub runs the PR's updated workflow definition.
     if: github.event_name == 'pull_request' && github.head_ref == 'feat/tbl-medical-translation-bridge'
@@ -102,6 +106,8 @@ jobs:
     steps:
       - name: Checkout Omni Medical Suite
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
