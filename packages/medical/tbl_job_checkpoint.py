@@ -228,7 +228,7 @@ class TranslationJobCheckpoint:
                 prefix=output_path.name + ".", suffix=".tmp", dir=output_path.parent
             )
             try:
-                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as stream:
+                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
                     stream.write(assembled)
                     stream.flush()
                     os.fsync(stream.fileno())
