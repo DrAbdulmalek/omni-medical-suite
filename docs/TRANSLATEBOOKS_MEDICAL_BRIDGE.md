@@ -4,9 +4,11 @@
 
 This optional bridge connects Omni Medical Suite's reviewed bilingual terminology
 to [TranslateBooksWithLLMs](https://github.com/hydropix/TranslateBooksWithLLMs)
-(TBL), a separate long-document translation application. It does not vendor,
-import, install, or execute TBL. Omni remains MIT; TBL remains separately
-installed under AGPL-3.0.
+(TBL), a separate long-document translation application. The production bridge
+does not vendor, import, install, or execute TBL. A separate opt-in CI workflow
+fetches a pinned upstream checkout into an ephemeral runner and executes its
+real CLI for a synthetic-only integration smoke test. Omni remains MIT; TBL
+remains separately licensed under AGPL-3.0.
 
 ## What this bridge provides
 
@@ -99,8 +101,8 @@ https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md
 
 ## Limitations
 
-This PR does not provide a book translation engine, OCR, or a web UI. It does not wire Omni's checkpoint primitive into TBL's internal chunk lifecycle, directly integrate a dictionary database, or automatically import TBL corrections into Omni. Upstream TBL supplies its own native resume command; a real interrupted-job smoke test remains external. No real medical
-document or glossary was processed by the CI tests.
+This PR does not provide a book translation engine, OCR, or a web UI. It does not wire Omni's checkpoint primitive into TBL's internal chunk lifecycle, directly integrate a dictionary database, or automatically import TBL corrections into Omni. Upstream TBL supplies its own native resume command; a real interrupted-job smoke test remains external. No real medical document was processed by CI; the runtime workflow processes
+only a synthetic glossary and synthetic TXT source.
 
 
 ## Local checkpoint and recovery contract
@@ -136,8 +138,8 @@ the small `qwen3:0.6b` model, exports a synthetic approved glossary, and invokes
 the actual TBL CLI. The smoke harness observes a completed chunk in TBL's own
 SQLite checkpoint, terminates the process abruptly, resumes the same job via
 TBL's native `--resume` command, and verifies completed chunks remain unchanged
-and the output is finalized. This does not vendor or modify AGPL upstream code.
-It is an engineering integration smoke test only, not a translation-quality or
+and the output is finalized. This does not vendor, modify, or commit AGPL upstream code. It is an
+engineering integration smoke test only, not a translation-quality or
 clinical-safety validation. Its status is determined by the exact-head CI run.
 
 ## Specialty TM and dictionary suggestions
