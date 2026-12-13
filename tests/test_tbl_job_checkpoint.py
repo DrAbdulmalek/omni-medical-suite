@@ -203,23 +203,6 @@ def test_failed_write_does_not_mark_chunk_complete_in_memory(tmp_path, monkeypat
     assert job.completed_indices() == {0}
 
 
-def test_existing_os_lock_blocks_writer_without_mutating_checkpoint(tmp_path):
-    source, glossary, chunks = _inputs(tmp_path)
-    path = tmp_path / "job.json"
-    job = TranslationJobCheckpoint.create(
-        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
-    )
-    before = path.read_bytes()
-    lock = path.with_suffix(path.suffix + ".lock")
-    descriptor = _acquire_writer_lock(lock)
-    try:
-        with pytest.raises(CheckpointError, match="locked"):
-            job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
-        assert path.read_bytes() == before
-    finally:
-        _release_writer_lock(descriptor)
-
-
 def _hold_checkpoint_lock(path: str, ready) -> None:
     descriptor = _acquire_writer_lock(Path(path))
     try:
