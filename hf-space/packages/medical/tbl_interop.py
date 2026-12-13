@@ -36,7 +36,10 @@ _CONTACT_RE = re.compile(
     re.IGNORECASE,
 )
 _NEGATION_RE = re.compile(
-    r"\b(?:no|not|without)\b|(?<!\w)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون)(?!\w)",
+    r"\b(?:no|not|without|denies?|negative\s+for|absence\s+of|free\s+of|lack\s+of|"
+    r"rule\s+out|not\s+detected|not\s+seen)\b|"
+    r"(?<!\w)(?:لا|لم|لن|ليس|ليست|غير|بدون|دون|سلبي|سلبية|ينفي|تنفي|ينكر|تنكر|"
+    r"عدم\s+وجود|انتفاء|خالي\s+من)(?!\w)",
     re.IGNORECASE,
 )
 
