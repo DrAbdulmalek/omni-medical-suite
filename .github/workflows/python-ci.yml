@@ -85,6 +85,9 @@ jobs:
     if: github.event_name == 'pull_request' && github.head_ref == 'feat/tbl-medical-translation-bridge'
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    concurrency:
+      group: tbl-upstream-runtime-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     services:
       ollama:
         image: ollama/ollama:0.6.8
