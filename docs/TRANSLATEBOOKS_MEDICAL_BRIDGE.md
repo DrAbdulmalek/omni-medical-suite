@@ -101,7 +101,7 @@ https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md
 
 ## Limitations
 
-This PR does not provide a book translation engine, OCR, or a web UI. It does not wire Omni's checkpoint primitive into TBL's internal chunk lifecycle, directly integrate a dictionary database, or automatically import TBL corrections into Omni. Upstream TBL supplies its own native resume command; a real interrupted-job smoke test remains external. No real medical document was processed by CI; the runtime workflow processes
+This PR does not provide a separate book translation engine, OCR, or a web UI. It does not wire Omni's checkpoint primitive into TBL's internal chunk lifecycle, directly integrate a dictionary database, or automatically import TBL corrections into Omni. The actual upstream CLI/native-resume smoke is exercised by the dedicated CI job described below. No real medical document was processed by CI; the runtime workflow processes
 only a synthetic glossary and synthetic TXT source.
 
 
@@ -131,7 +131,7 @@ returns that argument vector for review. It does not execute TBL. Upstream
 documentation: https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md#exit-code-and-resume.
 
 The synthetic checkpoint tests exercise Omni's local checkpoint primitive.
-In addition, `.github/workflows/python-ci.yml (`tbl-upstream-runtime` job)` fetches the
+In addition, the `tbl-upstream-runtime` job in `.github/workflows/python-ci.yml` fetches the
 upstream TBL repository at a pinned commit into an ephemeral CI directory,
 installs its runtime dependencies, starts a loopback-only Ollama service with
 the small `qwen3:0.6b` model, exports a synthetic approved glossary, and invokes
