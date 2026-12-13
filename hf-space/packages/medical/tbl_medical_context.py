@@ -141,6 +141,10 @@ def import_tbl_glossary_as_review_candidates(
         category = row.get("category") or "other"
         if not isinstance(source, str) or not isinstance(target, str) or not isinstance(category, str):
             raise GlossaryValidationError("TBL glossary terms must use text source, target, and category fields.")
+        if contains_runtime_pii(source) or contains_runtime_pii(target):
+            raise GlossaryValidationError(
+                "TBL glossary contains contact or identifying data; import was blocked."
+            )
         try:
             safe_source, safe_target, safe_category = _validate_term(source, target, category)
         except GlossaryValidationError as exc:
