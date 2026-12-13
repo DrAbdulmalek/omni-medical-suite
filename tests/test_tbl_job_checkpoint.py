@@ -262,3 +262,85 @@ def test_resume_rejects_inconsistent_running_status_with_all_chunks(tmp_path):
         TranslationJobCheckpoint.resume(
             path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
         )
+
+
+def test_manifest_records_provider_glossary_version_and_final_output_digest(tmp_path):
+    from packages.medical.tbl_job_checkpoint import sha256_file, sha256_text
+
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    output = tmp_path / "translated-book.txt"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="local-model",
+        provider="ollama", chunks=chunks,
+    )
+    assert job.provider == "ollama"
+    assert job.glossary_version == sha256_file(glossary)
+    job.record_chunk(0, chunks[0], "الفصل الأول")
+    with pytest.raises(CheckpointError, match="incomplete"):
+        job.finalize(output, input_path=source, glossary_path=glossary)
+    job.record_chunk(1, chunks[1], "الفصل الثاني")
+    job.finalize(output, input_path=source, glossary_path=glossary)
+    assert output.read_text(encoding="utf-8") == "الفصل الأول\\n\\nالفصل الثاني"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    assert state["provider"] == "ollama"
+    assert state["glossary_version"] == sha256_file(glossary)
+    assert state["output_sha256"] == sha256_text(output.read_text(encoding="utf-8"))
+
+
+def test_finalize_retry_recovers_after_output_creation_before_manifest_commit(tmp_path, monkeypatch):
+    from packages.medical.tbl_job_checkpoint import sha256_file, sha256_text
+
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    output = tmp_path / "translated-book.txt"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    for index, chunk in enumerate(chunks):
+        job.record_chunk(index, chunk, f"ترجمة {index}")
+    original_save = job._save
+    calls = {"count": 0}
+
+    def fail_once(*, exclusive=False):
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise OSError("synthetic manifest commit interruption")
+        return original_save(exclusive=exclusive)
+
+    monkeypatch.setattr(job, "_save", fail_once)
+    with pytest.raises(OSError, match="manifest commit interruption"):
+        job.finalize(output, input_path=source, glossary_path=glossary)
+    assert output.exists()
+    assert "output_sha256" not in json.loads(path.read_text(encoding="utf-8"))
+    job.finalize(output, input_path=source, glossary_path=glossary)
+    state = json.loads(path.read_text(encoding="utf-8"))
+    assert state["output_sha256"] == sha256_text(output.read_text(encoding="utf-8"))
+    assert sha256_file(output) == state["output_sha256"]
+
+
+def test_finalize_refuses_existing_unrelated_output_and_path_collisions(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    for index, chunk in enumerate(chunks):
+        job.record_chunk(index, chunk, f"ترجمة {index}")
+    output = tmp_path / "translated.txt"
+    output.write_text("unrelated existing data", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="unrelated output"):
+        job.finalize(output, input_path=source, glossary_path=glossary)
+    with pytest.raises(CheckpointError, match="distinct"):
+        job.finalize(source, input_path=source, glossary_path=glossary)
+    assert source.read_text(encoding="utf-8").startswith("synthetic")
+    assert output.read_text(encoding="utf-8") == "unrelated existing data"
+
+
+def test_checkpoint_rejects_non_ollama_provider(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    with pytest.raises(CheckpointError, match="Ollama"):
+        TranslationJobCheckpoint.create(
+            tmp_path / "job.json", input_path=source, glossary_path=glossary,
+            model="model", chunks=chunks, provider="openai",
+        )
