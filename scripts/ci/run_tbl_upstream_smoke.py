@@ -44,6 +44,7 @@ def _read_job(db_path: Path):
                 "id": row[0],
                 "status": row[1],
                 "total": int(progress.get("total_chunks") or 0),
+                "current_chunk_index": int(progress.get("current_chunk_index", -1)),
                 "completed": chunks,
             }
     except (sqlite3.Error, json.JSONDecodeError, OSError):
@@ -171,7 +172,16 @@ def main() -> int:
                 checkpoint = _read_job(db_path)
                 if checkpoint and checkpoint["total"] > 1:
                     done = len(checkpoint["completed"])
-                    if 0 < done < checkpoint["total"]:
+                    # TBL persists the chunk row and progress cursor in two
+                    # separate SQLite commits. Do not kill between those
+                    # commits: resume would legitimately see a stale cursor
+                    # and re-run a chunk that was already written.
+                    highest_saved = max(
+                        (int(index) for index, _ in checkpoint["completed"]),
+                        default=-1,
+                    )
+                    cursor_caught_up = checkpoint["current_chunk_index"] >= highest_saved
+                    if 0 < done < checkpoint["total"] and cursor_caught_up:
                         break
                 if process.poll() is not None:
                     break
