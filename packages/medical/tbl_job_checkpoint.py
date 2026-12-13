@@ -74,7 +74,7 @@ def _acquire_writer_lock(path: Path) -> int:
     try:
         if os.name == "nt":
             if os.fstat(descriptor).st_size == 0:
-                os.write(descriptor, b"\\0")
+                os.write(descriptor, b"\0")
             os.lseek(descriptor, 0, os.SEEK_SET)
             msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
         else:
