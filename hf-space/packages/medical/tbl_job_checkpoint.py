@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Iterable
@@ -15,6 +16,15 @@ from typing import Iterable
 
 class CheckpointError(ValueError):
     """Raised when a checkpoint cannot be safely resumed."""
+
+
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,127}$")
+
+
+def _validate_model_id(model: str) -> str:
+    if not isinstance(model, str) or ".." in model or not _MODEL_ID_RE.fullmatch(model):
+        raise CheckpointError("A valid local model identifier is required.")
+    return model.strip()
 
 
 def sha256_text(value: str) -> str:
@@ -83,8 +93,8 @@ class TranslationJobCheckpoint:
         chunks = tuple(chunks)
         if provider != "ollama":
             raise CheckpointError("Only the explicitly local Ollama provider is supported.")
-        if (not chunks or not isinstance(model, str) or not model.strip()
-                or any(not isinstance(chunk, str) for chunk in chunks)):
+        model = _validate_model_id(model)
+        if not chunks or any(not isinstance(chunk, str) for chunk in chunks):
             raise CheckpointError("A non-empty string chunk list and explicit model are required.")
         if path.exists():
             raise FileExistsError(f"Checkpoint already exists: {path}")
@@ -119,8 +129,7 @@ class TranslationJobCheckpoint:
         path = Path(path)
         input_path, glossary_path = Path(input_path), Path(glossary_path)
         _validate_checkpoint_path(path, input_path, glossary_path)
-        if not isinstance(model, str) or not model.strip():
-            raise CheckpointError("An explicit model identifier is required for resume.")
+        model = _validate_model_id(model)
         if provider != "ollama":
             raise CheckpointError("Only the explicitly local Ollama provider is supported for resume.")
         try:
