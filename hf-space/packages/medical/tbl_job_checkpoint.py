@@ -11,6 +11,10 @@ import os
 import re
 import tempfile
 from pathlib import Path
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 from typing import Iterable
 
 
@@ -39,16 +43,56 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _lock_path(path: Path) -> Path:
+    return Path(path).with_suffix(Path(path).suffix + ".lock")
+
+
 def _validate_checkpoint_path(path: Path, input_path: Path, glossary_path: Path) -> None:
     checkpoint = Path(path).resolve()
-    if checkpoint in {Path(input_path).resolve(), Path(glossary_path).resolve()}:
+    lock = _lock_path(Path(path)).resolve()
+    protected = {Path(input_path).resolve(), Path(glossary_path).resolve()}
+    if checkpoint in protected:
         raise CheckpointError("Checkpoint path must not overwrite the source document or glossary.")
+    if lock in protected:
+        raise CheckpointError("Checkpoint lock path must be distinct from the source document and glossary.")
 
 
 def _validate_output_path(path: Path, input_path: Path, glossary_path: Path, checkpoint_path: Path) -> None:
     output = Path(path).resolve()
-    if output in {Path(input_path).resolve(), Path(glossary_path).resolve(), Path(checkpoint_path).resolve()}:
-        raise CheckpointError("Output path must be distinct from the source, glossary, and checkpoint.")
+    protected = {
+        Path(input_path).resolve(), Path(glossary_path).resolve(),
+        Path(checkpoint_path).resolve(), _lock_path(Path(checkpoint_path)).resolve(),
+    }
+    if output in protected:
+        raise CheckpointError("Output path must be distinct from the source, glossary, checkpoint, and lock.")
+    
+
+def _acquire_writer_lock(path: Path) -> int:
+    """Acquire an OS-managed advisory lock; the OS releases it after process death."""
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        if os.name == "nt":
+            if os.fstat(descriptor).st_size == 0:
+                os.write(descriptor, b"\\0")
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return descriptor
+    except (BlockingIOError, OSError) as exc:
+        os.close(descriptor)
+        raise CheckpointError("Checkpoint is locked by another writer; no update was made.") from exc
+
+
+def _release_writer_lock(descriptor: int) -> None:
+    try:
+        if os.name == "nt":
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+    finally:
+        os.close(descriptor)
 
 
 class TranslationJobCheckpoint:
@@ -255,13 +299,9 @@ class TranslationJobCheckpoint:
 
     def _save(self, *, exclusive: bool = False) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        lock = self.path.with_suffix(self.path.suffix + ".lock")
+        lock = _lock_path(self.path)
+        descriptor = _acquire_writer_lock(lock)
         try:
-            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError as exc:
-            raise CheckpointError("Checkpoint is locked by another writer; no update was made.") from exc
-        try:
-            os.close(descriptor)
             if exclusive and self.path.exists():
                 raise FileExistsError(f"Checkpoint already exists: {self.path}")
             if not exclusive and self.path.exists():
@@ -302,7 +342,4 @@ class TranslationJobCheckpoint:
                 if os.path.exists(temporary):
                     os.unlink(temporary)
         finally:
-            try:
-                lock.unlink()
-            except FileNotFoundError:
-                pass
+            _release_writer_lock(descriptor)
