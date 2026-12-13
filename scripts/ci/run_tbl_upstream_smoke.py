@@ -103,6 +103,7 @@ def main() -> int:
     })
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         env.pop(key, None)
+        os.environ.pop(key, None)
     # Force the upstream CLI onto the local Ollama provider; do not let an
     # inherited cloud credential become a silent fallback path.
     for key in (
@@ -111,6 +112,7 @@ def main() -> int:
         "AZURE_OPENAI_API_KEY",
     ):
         env.pop(key, None)
+        os.environ.pop(key, None)
 
     # Import TBL only after its root is selected as cwd and the isolated runtime
     # environment is installed, so config/database/proxy settings match the
