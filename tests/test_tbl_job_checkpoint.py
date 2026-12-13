@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import json
+import multiprocessing
+import os
 from pathlib import Path
+import time
 
 import pytest
 
-from packages.medical.tbl_job_checkpoint import CheckpointError, TranslationJobCheckpoint
+from packages.medical.tbl_job_checkpoint import (
+    CheckpointError, TranslationJobCheckpoint, _acquire_writer_lock,
+    _release_writer_lock,
+)
 
 
 def _inputs(tmp_path: Path):
@@ -164,12 +170,15 @@ def test_atomic_write_failure_preserves_previous_checkpoint_and_releases_lock(tm
     def fail_replace(_source, _target):
         raise OSError("synthetic replace failure")
 
-    monkeypatch.setattr("packages.medical.tbl_job_checkpoint.os.replace", fail_replace)
-    with pytest.raises(OSError, match="synthetic replace failure"):
-        job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
+    with monkeypatch.context() as patch:
+        patch.setattr("packages.medical.tbl_job_checkpoint.os.replace", fail_replace)
+        with pytest.raises(OSError, match="synthetic replace failure"):
+            job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
     assert path.read_bytes() == before
-    assert not path.with_suffix(path.suffix + ".lock").exists()
+    assert path.with_suffix(path.suffix + ".lock").exists()
     assert not list(tmp_path.glob("job.json.*.tmp"))
+    job.record_chunk(0, chunks[0], "ترجمة بعد استعادة القفل")
+    assert job.completed_indices() == {0}
 
 
 def test_failed_write_does_not_mark_chunk_complete_in_memory(tmp_path, monkeypatch):
@@ -182,16 +191,19 @@ def test_failed_write_does_not_mark_chunk_complete_in_memory(tmp_path, monkeypat
     def fail_replace(_source, _target):
         raise OSError("synthetic replace failure")
 
-    monkeypatch.setattr("packages.medical.tbl_job_checkpoint.os.replace", fail_replace)
-    with pytest.raises(OSError, match="synthetic replace failure"):
-        job.record_chunk(0, chunks[0], "ترجمة غير مثبتة")
+    with monkeypatch.context() as patch:
+        patch.setattr("packages.medical.tbl_job_checkpoint.os.replace", fail_replace)
+        with pytest.raises(OSError, match="synthetic replace failure"):
+            job.record_chunk(0, chunks[0], "ترجمة غير مثبتة")
     assert job.completed_indices() == set()
     assert TranslationJobCheckpoint.resume(
         path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
     ).completed_indices() == set()
+    job.record_chunk(0, chunks[0], "ترجمة مستعادة")
+    assert job.completed_indices() == {0}
 
 
-def test_existing_lock_blocks_writer_without_mutating_checkpoint(tmp_path):
+def test_existing_os_lock_blocks_writer_without_mutating_checkpoint(tmp_path):
     source, glossary, chunks = _inputs(tmp_path)
     path = tmp_path / "job.json"
     job = TranslationJobCheckpoint.create(
@@ -199,11 +211,46 @@ def test_existing_lock_blocks_writer_without_mutating_checkpoint(tmp_path):
     )
     before = path.read_bytes()
     lock = path.with_suffix(path.suffix + ".lock")
-    lock.write_text("active writer marker", encoding="utf-8")
-    with pytest.raises(CheckpointError, match="locked"):
-        job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
-    assert path.read_bytes() == before
-    assert lock.read_text(encoding="utf-8") == "active writer marker"
+    descriptor = _acquire_writer_lock(lock)
+    try:
+        with pytest.raises(CheckpointError, match="locked"):
+            job.record_chunk(0, chunks[0], "ترجمة اصطناعية")
+        assert path.read_bytes() == before
+    finally:
+        _release_writer_lock(descriptor)
+
+
+def _hold_checkpoint_lock(path: str, ready) -> None:
+    descriptor = _acquire_writer_lock(Path(path))
+    try:
+        ready.set()
+        time.sleep(60)
+    finally:
+        _release_writer_lock(descriptor)
+
+
+def test_abrupt_writer_process_exit_releases_checkpoint_lock(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    job = TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary, model="model", chunks=chunks
+    )
+    lock = path.with_suffix(path.suffix + ".lock")
+    ready = multiprocessing.Event()
+    process = multiprocessing.Process(target=_hold_checkpoint_lock, args=(str(lock), ready))
+    process.start()
+    try:
+        assert ready.wait(10), "writer process did not acquire the advisory lock"
+        with pytest.raises(CheckpointError, match="locked"):
+            job.record_chunk(0, chunks[0], "ترجمة أثناء القفل")
+    finally:
+        process.terminate()
+        process.join(10)
+    assert process.exitcode is not None
+    # The lock file remains as a stable inode, but the OS lock is released
+    # automatically when the killed writer process exits.
+    job.record_chunk(0, chunks[0], "ترجمة بعد انقطاع العملية")
+    assert job.completed_indices() == {0}
 
 
 def test_malformed_checkpoint_json_is_rejected_without_reinitializing(tmp_path):
