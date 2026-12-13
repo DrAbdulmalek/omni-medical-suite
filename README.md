@@ -577,3 +577,17 @@ These rules are preserved in the legacy file for future reference.
 <p align="center">
   <sub>Built with passion for Arabic medical NLP</sub>
 </p>
+
+## Medical long-document translation (optional)
+
+Omni Medical Suite includes a conservative interoperability bridge for the
+separately installed [TranslateBooksWithLLMs](https://github.com/hydropix/TranslateBooksWithLLMs)
+application. It exports only independently human- and semantically validated
+medical term pairs to TBL's glossary JSON format; unreviewed and legacy terms
+are skipped, conflicting pairs block export, and dosage/unit/contact/negation
+entries are rejected. The bridge does not install or execute TBL and does not
+send documents or glossary data to a provider.
+
+See [docs/TRANSLATEBOOKS_MEDICAL_BRIDGE.md](docs/TRANSLATEBOOKS_MEDICAL_BRIDGE.md)
+and [packages/medical/tbl_interop.py](packages/medical/tbl_interop.py).
+TBL remains a separate AGPL-3.0 application; Omni Medical Suite remains MIT.

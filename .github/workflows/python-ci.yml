@@ -78,3 +78,73 @@ jobs:
         flake8 app/ hf-space/ src/ --count --select=E999 --show-source --statistics
         black --check app/ hf-space/ src/ 2>/dev/null || true
         # black --check is informational for now; critical flake8 errors above are the gate
+
+  tbl-upstream-runtime:
+    # The job executes a separately fetched upstream application. Give it no
+    # write-capable repository token and do not persist checkout credentials.
+    permissions:
+      contents: read
+    # This job is intentionally scoped to the TBL bridge PR. The workflow file
+    # already exists on main, so GitHub runs the PR's updated workflow definition.
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/tbl-medical-translation-bridge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    concurrency:
+      group: tbl-upstream-runtime-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    services:
+      ollama:
+        image: ollama/ollama:0.6.8
+        ports:
+          - 127.0.0.1:11434:11434
+        options: >-
+          --health-cmd "ollama list || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 18
+
+    steps:
+      - name: Checkout Omni Medical Suite
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Fetch pinned upstream TBL without vendoring
+        env:
+          TBL_COMMIT: f446ecf0fde09cb6f010b1a8d49ef195aa02b3f5
+        run: |
+          set -euo pipefail
+          TBL_DIR="$RUNNER_TEMP/TranslateBooksWithLLMs"
+          git init "$TBL_DIR"
+          git -C "$TBL_DIR" remote add origin https://github.com/hydropix/TranslateBooksWithLLMs.git
+          git -C "$TBL_DIR" fetch --depth=1 origin "$TBL_COMMIT"
+          git -C "$TBL_DIR" checkout --detach FETCH_HEAD
+          test "$(git -C "$TBL_DIR" rev-parse HEAD)" = "$TBL_COMMIT"
+          echo "TBL_DIR=$TBL_DIR" >> "$GITHUB_ENV"
+
+      - name: Install pinned upstream TBL runtime dependencies
+        run: python -m pip install --disable-pip-version-check -r "$TBL_DIR/requirements.txt"
+
+      - name: Pull a small local-only synthetic-smoke model
+        run: docker exec "${{ job.services.ollama.id }}" ollama pull qwen3:0.6b
+
+      - name: Verify Ollama is reachable through loopback
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=10) as response:
+              data = json.load(response)
+          names = {item.get("name") for item in data.get("models", [])}
+          if not any(name == "qwen3:0.6b" or name.startswith("qwen3:0.6b-") for name in names):
+              raise SystemExit("qwen3:0.6b was not available in the isolated Ollama service")
+          print("Ollama loopback endpoint and smoke model verified")
+          PY
+
+      - name: Run real TBL glossary, CLI, Ollama, and crash-resume integration
+        run: python scripts/ci/run_tbl_upstream_smoke.py "$TBL_DIR"
