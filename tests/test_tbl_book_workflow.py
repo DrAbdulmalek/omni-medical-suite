@@ -59,6 +59,34 @@ def test_book_context_exports_approved_terms_and_keeps_tm_hits_as_candidates(tmp
     assert result.cli_args[result.cli_args.index("--provider") + 1] == "ollama"
 
 
+def test_book_context_imports_prior_tbl_glossary_only_into_review_queue(tmp_path):
+    book = tmp_path / "synthetic-book.txt"
+    book.write_text("synthetic", encoding="utf-8")
+    imported = tmp_path / "prior-tbl-glossary.json"
+    imported.write_text(json.dumps({
+        "source_lang": "English",
+        "target_lang": "Arabic",
+        "terms": [{"source": "hip joint", "target": "مفصل الحوض", "category": "anatomy"}],
+    }, ensure_ascii=False), encoding="utf-8")
+    glossary = tmp_path / "new-approved-glossary.json"
+    result = prepare_tbl_book_context(
+        input_path=book, output_path=tmp_path / "translated.txt",
+        glossary_path=glossary, model="qwen3:0.6b",
+        approved_to_create_glossary=True, approved_glossary_rows=[approved_row()],
+        terminology_phrases=["hip joint"], translation_memory=FakeTM(),
+        dictionary_router=FakeRouter(), imported_tbl_glossary_path=imported,
+    )
+    rows = [row for row in result.review_candidates if row["source_term"] == "hip joint"]
+    assert len(rows) == 2
+    assert all(row["status"] == "candidate" for row in rows)
+    assert all(row["validation"] == {"human_validated": False, "semantic_validated": False} for row in rows)
+    assert all(row["export_eligible"] is False for row in rows)
+    assert all(row["conflict"] is True for row in rows)
+    assert all(row["conflicting_targets"] == ["مفصل الحوض", "مفصل الورك"] for row in rows)
+    exported = json.loads(glossary.read_text(encoding="utf-8"))
+    assert [row["source"] for row in exported["terms"]] == ["femoral neck"]
+    assert imported.read_text(encoding="utf-8").startswith("{")
+
 def test_book_context_fails_closed_without_approved_terms(tmp_path):
     book = tmp_path / "book.txt"
     book.write_text("synthetic", encoding="utf-8")
