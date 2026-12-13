@@ -74,6 +74,7 @@ def test_candidate_context_rejects_doses_and_negation_phrases():
     tm = ExactTranslationMemory([
         {"en": "5 mg", "ar": "٥ ملغ"},
         {"en": "without fever", "ar": "دون حمى"},
+        {"en": "negative for fracture", "ar": "سلبي للكسر"},
     ])
     rows = collect_exact_review_candidates(
         ["5 mg", "without fever"], translation_memory=tm, dictionary_router=FakeRouter()
