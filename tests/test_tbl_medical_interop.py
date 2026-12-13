@@ -61,6 +61,9 @@ def test_conflicting_approved_pairs_block_entire_export():
     ("5%", "five percent"), ("5 mg", "five milligrams"),
     ("0.9%", "saline"), ("5 mg", "dose"),
     ("\u0665 \u0645\u0644\u063a", "dose"),
+    ("every 8 hours", "كل ٨ ساعات"), ("كل ٨ ساعات", "every 8 hours"),
+    ("2 tablets", "قرصان"), ("3 times daily", "ثلاث مرات يومياً"),
+    ("q8h", "كل ٨ ساعات"),
 ])
 def test_blocks_dose_contact_and_negation_terms(source, target):
     with pytest.raises(GlossaryValidationError):
