@@ -269,6 +269,15 @@ def test_checkpoint_path_cannot_overwrite_source_or_glossary(tmp_path):
     source, glossary, chunks = _inputs(tmp_path)
     source_before = source.read_bytes()
     glossary_before = glossary.read_bytes()
+    checkpoint = tmp_path / "safe-job.json"
+    lock_collision = checkpoint.with_suffix(checkpoint.suffix + ".lock")
+    lock_collision.write_text("protected source", encoding="utf-8")
+    with pytest.raises(CheckpointError, match="lock path"):
+        TranslationJobCheckpoint.create(
+            checkpoint, input_path=lock_collision, glossary_path=glossary,
+            model="model", chunks=chunks,
+        )
+    assert lock_collision.read_text(encoding="utf-8") == "protected source"
     with pytest.raises(CheckpointError, match="must not overwrite"):
         TranslationJobCheckpoint.create(
             source, input_path=source, glossary_path=glossary, model="model", chunks=chunks
@@ -380,6 +389,9 @@ def test_finalize_refuses_existing_unrelated_output_and_path_collisions(tmp_path
         job.finalize(output, input_path=source, glossary_path=glossary)
     with pytest.raises(CheckpointError, match="distinct"):
         job.finalize(source, input_path=source, glossary_path=glossary)
+    lock_path = path.with_suffix(path.suffix + ".lock")
+    with pytest.raises(CheckpointError, match="lock"):
+        job.finalize(lock_path, input_path=source, glossary_path=glossary)
     assert source.read_text(encoding="utf-8").startswith("synthetic")
     assert output.read_text(encoding="utf-8") == "unrelated existing data"
 
