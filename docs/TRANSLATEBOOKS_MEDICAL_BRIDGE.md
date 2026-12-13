@@ -5,7 +5,7 @@
 This optional bridge connects Omni Medical Suite's reviewed bilingual terminology
 to [TranslateBooksWithLLMs](https://github.com/hydropix/TranslateBooksWithLLMs)
 (TBL), a separate long-document translation application. The production bridge
-does not vendor, import, install, or execute TBL. A separate opt-in CI workflow
+does not vendor, import, install, or execute TBL. A dedicated CI job
 fetches a pinned upstream checkout into an ephemeral runner and executes its
 real CLI for a synthetic-only integration smoke test. Omni remains MIT; TBL
 remains separately licensed under AGPL-3.0.
@@ -80,7 +80,7 @@ it into a distributed/network service. This is a technical note, not legal advic
 
 ## Upstream document-format boundaries
 
-The upstream CLI currently documents TXT, EPUB, SRT, PGN, DOCX, and PDF inputs.
+The upstream CLI currently documents TXT, Markdown, EPUB, SRT, PGN, DOCX, PDF, and FB2 inputs.
 Its PDF path accepts text PDFs only; scanned PDFs are not OCRed. PDF output is
 reflowed: headings, paragraphs, lists, images, rebuilt ruled tables, paragraph
 colours/background boxes, and font families are retained, but original page
@@ -116,9 +116,9 @@ returns completed chunk indexes. It refuses changed inputs, corrupted state,
 conflicting replay, and concurrent conflicting writes. A checkpoint may contain
 translated text; store it only in a private local job directory and never commit
 it. A stale lock file is intentionally not auto-deleted: inspect it before
-manual recovery. The local manifest also records the explicit provider (`ollama`), a glossary content version (SHA-256), and the final translated-output SHA-256. `finalize()` creates the output atomically without overwriting an existing file; if a process stops after output creation but before the manifest commit, retry verifies the output against the checkpointed chunks and completes the manifest. This primitive is not a claim that the separate upstream TBL
-runtime has been wired to call it; the TBL adapter hook still requires an
-upstream-compatible integration smoke test.
+manual recovery. The local manifest also records the explicit provider (`ollama`), a glossary content version (SHA-256), and the final translated-output SHA-256. `finalize()` creates the output atomically without overwriting an existing file; if a process stops after output creation but before the manifest commit, retry verifies the output against the checkpointed chunks and completes the manifest. This primitive is not wired into the separate upstream TBL runtime. The
+runtime smoke below exercises TBL's own native checkpoint implementation; it
+does not establish that TBL calls Omni's checkpoint class.
 
 
 ## TBL native resume command
@@ -132,7 +132,8 @@ documentation: https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs
 
 The synthetic checkpoint tests exercise Omni's local checkpoint primitive.
 In addition, the `tbl-upstream-runtime` job in `.github/workflows/python-ci.yml` fetches the
-upstream TBL repository at a pinned commit into an ephemeral CI directory,
+upstream TBL repository at commit `f446ecf0fde09cb6f010b1a8d49ef195aa02b3f5`
+into an ephemeral CI directory,
 installs its runtime dependencies, starts a loopback-only Ollama service with
 the small `qwen3:0.6b` model, exports a synthetic approved glossary, and invokes
 the actual TBL CLI. The smoke harness observes a completed chunk in TBL's own
