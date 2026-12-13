@@ -65,6 +65,8 @@ def test_conflicting_approved_pairs_block_entire_export():
     ("2 tablets", "قرصان"), ("3 times daily", "ثلاث مرات يومياً"),
     ("q8h", "كل ٨ ساعات"), ("5 mmol/L", "خمسة مليمول/لتر"),
     ("10 µg", "عشرة ميكروغرام"), ("5 mEq/L", "خمسة ملي مكافئ/لتر"),
+    ("twice daily", "مرتين يومياً"), ("PRN", "عند اللزوم"),
+    ("bid", "مرتين يومياً"), ("مرة يومياً", "once daily"),
 ])
 def test_blocks_dose_contact_and_negation_terms(source, target):
     with pytest.raises(GlossaryValidationError):
