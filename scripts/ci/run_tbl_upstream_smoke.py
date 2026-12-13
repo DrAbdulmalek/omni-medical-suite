@@ -97,8 +97,10 @@ def main() -> int:
     for key in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         env.pop(key, None)
 
-    # Import TBL only after its root is selected as cwd, so its config/database
-    # are isolated from the Omni repository and any user environment.
+    # Import TBL only after its root is selected as cwd and the isolated runtime
+    # environment is installed, so config/database/proxy settings match the
+    # subprocess and remain separate from the Omni repository.
+    os.environ.update(env)
     os.chdir(tbl_root)
     sys.path.insert(0, str(tbl_root))
     from translate import build_parser
