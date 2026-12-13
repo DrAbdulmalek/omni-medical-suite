@@ -96,7 +96,7 @@ jobs:
       ollama:
         image: ollama/ollama:0.6.8
         ports:
-          - 11434:11434
+          - 127.0.0.1:11434:11434
         options: >-
           --health-cmd "ollama list || exit 1"
           --health-interval 10s
