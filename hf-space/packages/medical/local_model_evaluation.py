@@ -42,7 +42,7 @@ class HardwareSnapshot:
     ram_total_bytes: int | None
     ram_available_bytes: int | None
     gpu_name: str | None
-    gpu_vram_bytes: int | None
+    gpu_vram_available_bytes: int | None
     disk_free_bytes: int | None
 
 
@@ -111,7 +111,7 @@ def detect_hardware(*, disk_path: str | Path = ".") -> HardwareSnapshot:
         ram_total_bytes=total,
         ram_available_bytes=available,
         gpu_name=gpu_name,
-        gpu_vram_bytes=gpu_vram,
+        gpu_vram_available_bytes=gpu_vram,
         disk_free_bytes=disk_free,
     )
 
@@ -138,7 +138,7 @@ def estimate_model_fit(
     weights_and_cache = model_size_bytes + context_tokens * kv_cache_bytes_per_token
     required = int(weights_and_cache * (1.0 + headroom_ratio))
     available_ram = hardware.ram_available_bytes
-    available_vram = hardware.gpu_vram_bytes
+    available_vram = hardware.gpu_vram_available_bytes
     if available_ram is None:
         return ModelFit(FitStatus.UNKNOWN, required, None,
                         ("Weights + KV cache + runtime headroom estimate.",),
@@ -250,8 +250,15 @@ def _validated_ollama_url(base_url: str) -> str:
     return base_url.rstrip("/")
 
 
-def probe_ollama(base_url: str = "http://127.0.0.1:11434", *, timeout: float = 2.0) -> dict[str, Any]:
-    """Opt-in, read-only /api/tags probe restricted to loopback."""
+def probe_ollama(
+    base_url: str = "http://127.0.0.1:11434",
+    *,
+    timeout: float = 2.0,
+    consent: bool = False,
+) -> dict[str, Any]:
+    """Explicitly approved, read-only /api/tags probe restricted to loopback."""
+    if consent is not True:
+        raise PermissionError("Ollama probing requires explicit opt-in consent.")
     if not 0.1 <= timeout <= 10:
         raise EvaluationError("timeout must be between 0.1 and 10 seconds")
     url = _validated_ollama_url(base_url) + "/api/tags"
