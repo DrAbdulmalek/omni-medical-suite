@@ -179,12 +179,15 @@ The helper `packages.medical.tbl_book_workflow.prepare_tbl_book_context()`
 requires `approved_to_create_glossary=True` as an explicit local file-creation approval
 and prepares a reviewable TBL CLI argument vector for one book. It exports only
 already-approved trusted term rows to the TBL glossary and collects exact
-specialty TM/dictionary matches into a separate review-candidate list. The
-candidate list is not written into the glossary and is not automatically
-injected into the book job. A reviewer must independently validate and promote
-a suggestion before a later export. Creating the glossary requires the explicit
-`approved_to_create_glossary=True` approval argument. The helper refuses existing
-glossary/output files and does not execute TBL or manage its internal chunk loop.
+specialty TM/dictionary matches into a separate review-candidate list. An
+optional `imported_tbl_glossary_path` reads a previous TBL JSON/CSV glossary
+export and adds its terms to that same review queue; duplicate suggestions are
+merged, cross-source conflicts are marked, and imported terms are never injected
+into the trusted glossary or the current book job. A reviewer must independently
+validate and promote a suggestion before a later export. Creating the glossary
+requires the explicit `approved_to_create_glossary=True` approval argument.
+The helper refuses existing glossary/output files and does not execute TBL or
+manage its internal chunk loop.
 
 The Omni checkpoint primitive remains separately testable and is not wired
 into TBL's internal chunk lifecycle. The runtime workflow tests TBL's own
