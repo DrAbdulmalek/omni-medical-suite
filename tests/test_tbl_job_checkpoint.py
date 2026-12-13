@@ -344,3 +344,29 @@ def test_checkpoint_rejects_non_ollama_provider(tmp_path):
             tmp_path / "job.json", input_path=source, glossary_path=glossary,
             model="model", chunks=chunks, provider="openai",
         )
+
+@pytest.mark.parametrize(
+    "model",
+    ["", "../model", "model name", "x;command", "namespace/../../escape", "a" * 129],
+)
+def test_checkpoint_rejects_malformed_local_model_identifiers(tmp_path, model):
+    source, glossary, chunks = _inputs(tmp_path)
+    with pytest.raises(CheckpointError, match="model identifier"):
+        TranslationJobCheckpoint.create(
+            tmp_path / "job.json", input_path=source, glossary_path=glossary,
+            model=model, chunks=chunks,
+        )
+
+
+def test_checkpoint_accepts_namespaced_local_ollama_model_identifier(tmp_path):
+    source, glossary, chunks = _inputs(tmp_path)
+    path = tmp_path / "job.json"
+    TranslationJobCheckpoint.create(
+        path, input_path=source, glossary_path=glossary,
+        model="huihui_ai/qwen3-abliterated:14b-v2", chunks=chunks,
+    )
+    resumed = TranslationJobCheckpoint.resume(
+        path, input_path=source, glossary_path=glossary,
+        model="huihui_ai/qwen3-abliterated:14b-v2", chunks=chunks,
+    )
+    assert resumed.model == "huihui_ai/qwen3-abliterated:14b-v2"
