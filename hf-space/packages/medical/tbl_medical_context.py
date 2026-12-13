@@ -109,6 +109,13 @@ def import_tbl_glossary_as_review_candidates(
     The local file path and glossary contents are never copied into provenance.
     """
     path = Path(path)
+    if not path.is_file():
+        raise GlossaryValidationError("TBL glossary import requires an existing regular file.")
+    try:
+        if path.stat().st_size > 5_000_000:
+            raise GlossaryValidationError("TBL glossary import exceeds the 5 MB safety limit.")
+    except OSError as exc:
+        raise GlossaryValidationError("TBL glossary file metadata is unavailable.") from exc
     if path.suffix.casefold() == ".json":
         try:
             payload = json.loads(path.read_text(encoding="utf-8-sig"))
