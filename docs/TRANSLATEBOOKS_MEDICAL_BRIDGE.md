@@ -115,8 +115,11 @@ A resumed job verifies source, glossary, model, and chunk-plan hashes before it
 returns completed chunk indexes. It refuses changed inputs, corrupted state,
 conflicting replay, and concurrent conflicting writes. A checkpoint may contain
 translated text; store it only in a private local job directory and never commit
-it. A stale lock file is intentionally not auto-deleted: inspect it before
-manual recovery. The local manifest also records the explicit provider (`ollama`), a glossary content version (SHA-256), and the final translated-output SHA-256. `finalize()` creates the output atomically without overwriting an existing file; if a process stops after output creation but before the manifest commit, retry verifies the output against the checkpointed chunks and completes the manifest. This primitive is not wired into the separate upstream TBL runtime. The
+it. Writers use an OS-managed advisory lock on a persistent `.lock` sidecar;
+the sidecar's presence alone does not mean a writer is active. The operating
+system releases the lock automatically when a process exits or is killed, so
+an interrupted writer does not leave a stale logical lock that blocks resume.
+Do not delete the sidecar while any process may be writing. The local manifest also records the explicit provider (`ollama`), a glossary content version (SHA-256), and the final translated-output SHA-256. `finalize()` creates the output atomically without overwriting an existing file; if a process stops after output creation but before the manifest commit, retry verifies the output against the checkpointed chunks and completes the manifest. This primitive is not wired into the separate upstream TBL runtime. The
 runtime smoke below exercises TBL's own native checkpoint implementation; it
 does not establish that TBL calls Omni's checkpoint class.
 
