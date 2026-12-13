@@ -30,9 +30,10 @@ def collect_exact_review_candidates(
     existing TBL trusted-glossary exporter until independent review metadata
     is added by the owning workflow.
     """
-    tm = translation_memory or ExactTranslationMemory.from_specialty(specialty)
-    router = dictionary_router or SpecialtyDictionaryRouter(specialty)
+    tm = translation_memory if translation_memory is not None else ExactTranslationMemory.from_specialty(specialty)
+    router = dictionary_router if dictionary_router is not None else SpecialtyDictionaryRouter(specialty)
     candidates: dict[tuple[str, str], dict[str, Any]] = {}
+    targets_by_source: dict[str, set[str]] = {}
     for phrase in phrases:
         if not isinstance(phrase, str) or not phrase.strip() or contains_runtime_pii(phrase):
             continue
@@ -73,9 +74,16 @@ def collect_exact_review_candidates(
                 "validation": {"human_validated": False, "semantic_validated": False},
                 "provenance": [],
                 "export_eligible": False,
+                "conflict": False,
             })
+            targets_by_source.setdefault(safe_source.casefold(), set()).add(safe_target)
             if provenance not in record["provenance"]:
                 record["provenance"].append(provenance)
+    for (source_key, _target), record in candidates.items():
+        targets = sorted(targets_by_source[source_key])
+        if len(targets) > 1:
+            record["conflict"] = True
+            record["conflicting_targets"] = targets
     return [candidates[key] for key in sorted(candidates)]
 
 
