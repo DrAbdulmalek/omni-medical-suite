@@ -19,7 +19,7 @@ _ALLOWED_CATEGORIES = {
     "procedure", "imaging", "surgery", "general_medical", "other",
 }
 _DOSE_OR_NUMBER_RE = re.compile(
-    r"(?<!\w)\d+(?:[.,٫٬]\d+)?\s*(?:mg|mcg|g|kg|ml|l|iu|unit|units|mm|cm|mEq|mmHg|bpm|%|"
+    r"(?<!\w)\d+(?:[.,٫٬]\d+)?\s*(?:mg|mcg|µg|μg|g|kg|ml|l|iu|unit|units|mm|cm|mEq|mmol|mol|mOsm|mmHg|bpm|%|"
     r"hr|hrs|h|hours?|days?|weeks?|times?|tablets?|capsules?|drops?|ampoules?|vials?|puffs?|"
     r"ملغ|مغ|ميكروغرام|غرام|غ|كغ|مل|لتر|وحدة|وحدات|مكغ|ساعة|ساعات|يوم|أيام|اسبوع|أسبوع|"
     r"أسابيع|مرة|مرات|قرص|أقراص|كبسولة|كبسولات|قطرة|قطرات|أمبولة|أمبولات)(?!\w)"
