@@ -6,7 +6,10 @@ patient text, or document chunks.
 """
 from __future__ import annotations
 
-from typing import Iterable, Any
+import csv
+import json
+from pathlib import Path
+from typing import Iterable, Any, Mapping
 
 from packages.medical.translation_memory import ExactTranslationMemory, contains_runtime_pii
 from packages.medical.dictionary_router import SpecialtyDictionaryRouter
@@ -73,4 +76,97 @@ def collect_exact_review_candidates(
             })
             if provenance not in record["provenance"]:
                 record["provenance"].append(provenance)
+    return [candidates[key] for key in sorted(candidates)]
+
+
+def import_tbl_glossary_as_review_candidates(
+    path: Path,
+    *,
+    source_lang: str = "English",
+    target_lang: str = "Arabic",
+) -> list[dict[str, Any]]:
+    """Import a TBL JSON/CSV glossary as untrusted candidates, never as trusted terms.
+
+    Conflicting translations are preserved and explicitly marked. Unsafe or
+    malformed rows block the whole import; no partial candidate set is returned.
+    The local file path and glossary contents are never copied into provenance.
+    """
+    path = Path(path)
+    if path.suffix.casefold() == ".json":
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise GlossaryValidationError("TBL glossary JSON is unreadable or malformed.") from exc
+        if isinstance(payload, Mapping):
+            rows = payload.get("terms")
+            declared_source = payload.get("source_lang")
+            declared_target = payload.get("target_lang")
+        else:
+            rows = payload
+            declared_source = declared_target = None
+    elif path.suffix.casefold() == ".csv":
+        try:
+            with path.open("r", encoding="utf-8-sig", newline="") as stream:
+                reader = csv.DictReader(stream)
+                if not reader.fieldnames or not {"source", "target"}.issubset(reader.fieldnames):
+                    raise GlossaryValidationError("TBL glossary CSV requires source and target columns.")
+                rows = list(reader)
+        except OSError as exc:
+            raise GlossaryValidationError("TBL glossary CSV is unreadable.") from exc
+        declared_source = declared_target = None
+    else:
+        raise GlossaryValidationError("TBL glossary import accepts only JSON or CSV files.")
+
+    if not isinstance(rows, list) or not rows:
+        raise GlossaryValidationError("TBL glossary import must contain a non-empty terms list.")
+    if not isinstance(source_lang, str) or not source_lang.strip():
+        raise GlossaryValidationError("Expected source language is required.")
+    if not isinstance(target_lang, str) or not target_lang.strip():
+        raise GlossaryValidationError("Expected target language is required.")
+    if declared_source is not None and str(declared_source).strip().casefold() not in {
+        source_lang.strip().casefold(), "en" if source_lang.strip().casefold() == "english" else source_lang.strip().casefold()
+    }:
+        raise GlossaryValidationError("TBL glossary source language does not match the expected language.")
+    if declared_target is not None and str(declared_target).strip().casefold() not in {
+        target_lang.strip().casefold(), "ar" if target_lang.strip().casefold() == "arabic" else target_lang.strip().casefold()
+    }:
+        raise GlossaryValidationError("TBL glossary target language does not match the expected language.")
+
+    candidates: dict[tuple[str, str], dict[str, Any]] = {}
+    targets_by_source: dict[str, set[str]] = {}
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise GlossaryValidationError("TBL glossary contains a malformed term row.")
+        source, target = row.get("source"), row.get("target")
+        category = row.get("category") or "other"
+        if not isinstance(source, str) or not isinstance(target, str) or not isinstance(category, str):
+            raise GlossaryValidationError("TBL glossary terms must use text source, target, and category fields.")
+        try:
+            safe_source, safe_target, safe_category = _validate_term(source, target, category)
+        except GlossaryValidationError as exc:
+            raise GlossaryValidationError(
+                "TBL glossary contains an unsafe or invalid medical term; import was blocked."
+            ) from exc
+        key = (safe_source.casefold(), safe_target)
+        targets_by_source.setdefault(safe_source.casefold(), set()).add(safe_target)
+        candidates.setdefault(key, {
+            "source_term": safe_source,
+            "target_term": safe_target,
+            "category": safe_category,
+            "status": "candidate",
+            "evidence_type": "tbl_glossary_import",
+            "validation": {"human_validated": False, "semantic_validated": False},
+            "provenance": ["TranslateBooksWithLLMs glossary import"],
+            "source_language": source_lang.strip(),
+            "target_language": target_lang.strip(),
+            "export_eligible": False,
+            "conflict": False,
+        })
+
+    for (source_key, _target), record in candidates.items():
+        targets = sorted(targets_by_source[source_key])
+        if len(targets) > 1:
+            record["conflict"] = True
+            record["conflicting_targets"] = targets
+
     return [candidates[key] for key in sorted(candidates)]
