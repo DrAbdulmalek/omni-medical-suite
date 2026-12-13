@@ -19,7 +19,11 @@ _ALLOWED_CATEGORIES = {
     "procedure", "imaging", "surgery", "general_medical", "other",
 }
 _DOSE_OR_NUMBER_RE = re.compile(
-    r"(?<!\w)\d+(?:[.,٫٬]\d+)?\s*(?:mg|mcg|g|kg|ml|l|iu|unit|units|mm|cm|mEq|%|ملغ|مغ|ميكروغرام|غرام|غ|كغ|مل|لتر|وحدة|وحدات|مكغ)(?!\w)",
+    r"(?<!\w)\d+(?:[.,٫٬]\d+)?\s*(?:mg|mcg|g|kg|ml|l|iu|unit|units|mm|cm|mEq|mmHg|bpm|%|"
+    r"hr|hrs|h|hours?|days?|weeks?|times?|tablets?|capsules?|drops?|ampoules?|vials?|puffs?|"
+    r"ملغ|مغ|ميكروغرام|غرام|غ|كغ|مل|لتر|وحدة|وحدات|مكغ|ساعة|ساعات|يوم|أيام|اسبوع|أسبوع|"
+    r"أسابيع|مرة|مرات|قرص|أقراص|كبسولة|كبسولات|قطرة|قطرات|أمبولة|أمبولات)(?!\w)"
+    r"|(?<!\w)q\d+(?:h|hr|hrs)(?!\w)",
     re.IGNORECASE,
 )
 _PHONE_RE = re.compile(r"(?<!\w)(?:\+\s*[0-9٠-٩][0-9٠-٩\s().-]{7,}[0-9٠-٩])(?!\w)")
