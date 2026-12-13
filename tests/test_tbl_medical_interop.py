@@ -67,6 +67,8 @@ def test_conflicting_approved_pairs_block_entire_export():
     ("10 µg", "عشرة ميكروغرام"), ("5 mEq/L", "خمسة ملي مكافئ/لتر"),
     ("twice daily", "مرتين يومياً"), ("PRN", "عند اللزوم"),
     ("bid", "مرتين يومياً"), ("مرة يومياً", "once daily"),
+    ("negative for fracture", "سلبي للكسر"), ("denies fever", "ينفي الحمى"),
+    ("absence of fracture", "عدم وجود كسر"),
 ])
 def test_blocks_dose_contact_and_negation_terms(source, target):
     with pytest.raises(GlossaryValidationError):
