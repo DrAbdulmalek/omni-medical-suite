@@ -35,10 +35,16 @@ def _validate_checkpoint_path(path: Path, input_path: Path, glossary_path: Path)
         raise CheckpointError("Checkpoint path must not overwrite the source document or glossary.")
 
 
+def _validate_output_path(path: Path, input_path: Path, glossary_path: Path, checkpoint_path: Path) -> None:
+    output = Path(path).resolve()
+    if output in {Path(input_path).resolve(), Path(glossary_path).resolve(), Path(checkpoint_path).resolve()}:
+        raise CheckpointError("Output path must be distinct from the source, glossary, and checkpoint.")
+
+
 class TranslationJobCheckpoint:
     """Atomic, idempotent chunk checkpoint with strict resume validation."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(
         self,
@@ -47,6 +53,7 @@ class TranslationJobCheckpoint:
         input_sha256: str,
         glossary_sha256: str,
         model: str,
+        provider: str,
         chunk_hashes: Iterable[str],
         state: dict,
     ) -> None:
@@ -54,6 +61,8 @@ class TranslationJobCheckpoint:
         self.input_sha256 = input_sha256
         self.glossary_sha256 = glossary_sha256
         self.model = model
+        self.provider = provider
+        self.glossary_version = glossary_sha256
         self.chunk_hashes = tuple(chunk_hashes)
         self._state = state
 
@@ -66,11 +75,14 @@ class TranslationJobCheckpoint:
         glossary_path: Path,
         model: str,
         chunks: Iterable[str],
+        provider: str = "ollama",
     ) -> "TranslationJobCheckpoint":
         path = Path(path)
         input_path, glossary_path = Path(input_path), Path(glossary_path)
         _validate_checkpoint_path(path, input_path, glossary_path)
         chunks = tuple(chunks)
+        if provider != "ollama":
+            raise CheckpointError("Only the explicitly local Ollama provider is supported.")
         if (not chunks or not isinstance(model, str) or not model.strip()
                 or any(not isinstance(chunk, str) for chunk in chunks)):
             raise CheckpointError("A non-empty string chunk list and explicit model are required.")
@@ -81,13 +93,15 @@ class TranslationJobCheckpoint:
             "input_sha256": sha256_file(Path(input_path)),
             "glossary_sha256": sha256_file(Path(glossary_path)),
             "model": model.strip(),
+            "provider": provider,
+            "glossary_version": sha256_file(Path(glossary_path)),
             "chunk_hashes": [sha256_text(chunk) for chunk in chunks],
             "completed": {},
             "status": "running",
         }
         instance = cls(path, input_sha256=state["input_sha256"],
                        glossary_sha256=state["glossary_sha256"], model=state["model"],
-                       chunk_hashes=state["chunk_hashes"], state=state)
+                       provider=state["provider"], chunk_hashes=state["chunk_hashes"], state=state)
         instance._save(exclusive=True)
         return instance
 
@@ -100,12 +114,15 @@ class TranslationJobCheckpoint:
         glossary_path: Path,
         model: str,
         chunks: Iterable[str],
+        provider: str = "ollama",
     ) -> "TranslationJobCheckpoint":
         path = Path(path)
         input_path, glossary_path = Path(input_path), Path(glossary_path)
         _validate_checkpoint_path(path, input_path, glossary_path)
         if not isinstance(model, str) or not model.strip():
             raise CheckpointError("An explicit model identifier is required for resume.")
+        if provider != "ollama":
+            raise CheckpointError("Only the explicitly local Ollama provider is supported for resume.")
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -120,6 +137,8 @@ class TranslationJobCheckpoint:
             "input_sha256": sha256_file(Path(input_path)),
             "glossary_sha256": sha256_file(Path(glossary_path)),
             "model": model.strip(),
+            "provider": provider,
+            "glossary_version": sha256_file(Path(glossary_path)),
             "chunk_hashes": [sha256_text(chunk) for chunk in chunks],
         }
         if any(state.get(key) != value for key, value in expected.items()):
@@ -143,7 +162,7 @@ class TranslationJobCheckpoint:
             raise CheckpointError("Running checkpoint unexpectedly contains every chunk.")
         return cls(path, input_sha256=expected["input_sha256"],
                    glossary_sha256=expected["glossary_sha256"], model=expected["model"],
-                   chunk_hashes=expected["chunk_hashes"], state=state)
+                   provider=expected["provider"], chunk_hashes=expected["chunk_hashes"], state=state)
 
     def completed_indices(self) -> set[int]:
         return {int(index) for index in self._state["completed"]}
@@ -184,6 +203,47 @@ class TranslationJobCheckpoint:
             raise CheckpointError("Cannot assemble: one or more chunks are incomplete.")
         return "\n\n".join(self._state["completed"][str(i)]["text"] for i in range(len(self.chunk_hashes)))
 
+    def finalize(self, output_path: Path, *, input_path: Path, glossary_path: Path) -> Path:
+        """Atomically create the translated output and persist its digest in the local manifest.
+
+        A retry after a crash between output creation and manifest update verifies the
+        existing output against the fully checkpointed chunks, then records the digest.
+        Existing unrelated output is never overwritten.
+        """
+        output_path = Path(output_path)
+        _validate_output_path(output_path, input_path, glossary_path, self.path)
+        if len(self._state["completed"]) != len(self.chunk_hashes):
+            raise CheckpointError("Cannot finalize: one or more chunks are incomplete.")
+        assembled = self.assemble()
+        expected_digest = sha256_text(assembled)
+        recorded_digest = self._state.get("output_sha256")
+        if recorded_digest is not None and recorded_digest != expected_digest:
+            raise CheckpointError("Recorded output digest does not match checkpointed chunks.")
+        if output_path.exists():
+            if sha256_file(output_path) != expected_digest:
+                raise FileExistsError(f"Refusing to overwrite unrelated output: {output_path}")
+        else:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=output_path.name + ".", suffix=".tmp", dir=output_path.parent
+            )
+            try:
+                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+                    stream.write(assembled)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                try:
+                    os.link(temporary, output_path)
+                except FileExistsError:
+                    if sha256_file(output_path) != expected_digest:
+                        raise FileExistsError(f"Refusing to overwrite unrelated output: {output_path}")
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+        self._state["output_sha256"] = expected_digest
+        self._save()
+        return output_path
+
     def _save(self, *, exclusive: bool = False) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock = self.path.with_suffix(self.path.suffix + ".lock")
@@ -202,7 +262,7 @@ class TranslationJobCheckpoint:
                     raise CheckpointError("Existing checkpoint became unreadable; update refused.") from exc
                 if not isinstance(latest, dict):
                     raise CheckpointError("Existing checkpoint root is invalid; update refused.")
-                immutable = ("version", "input_sha256", "glossary_sha256", "model", "chunk_hashes")
+                immutable = ("version", "input_sha256", "glossary_sha256", "model", "provider", "glossary_version", "chunk_hashes")
                 if any(latest.get(key) != self._state.get(key) for key in immutable):
                     raise CheckpointError("Checkpoint identity changed during update.")
                 merged = latest.get("completed")
@@ -214,6 +274,12 @@ class TranslationJobCheckpoint:
                         raise CheckpointError("Concurrent writer recorded a conflicting chunk.")
                     merged[index] = record
                 self._state["completed"] = merged
+                latest_output = latest.get("output_sha256")
+                current_output = self._state.get("output_sha256")
+                if latest_output and current_output and latest_output != current_output:
+                    raise CheckpointError("Concurrent writer recorded a conflicting output digest.")
+                if latest_output and not current_output:
+                    self._state["output_sha256"] = latest_output
                 self._state["status"] = "complete" if len(merged) == len(self.chunk_hashes) else "running"
             fd, temporary = tempfile.mkstemp(prefix=self.path.name + ".", suffix=".tmp", dir=self.path.parent)
             try:
