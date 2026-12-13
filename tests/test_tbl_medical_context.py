@@ -77,7 +77,7 @@ def test_candidate_context_rejects_doses_and_negation_phrases():
         {"en": "negative for fracture", "ar": "سلبي للكسر"},
     ])
     rows = collect_exact_review_candidates(
-        ["5 mg", "without fever"], translation_memory=tm, dictionary_router=FakeRouter()
+        ["5 mg", "without fever", "negative for fracture"], translation_memory=tm, dictionary_router=FakeRouter()
     )
     assert rows == []
 
