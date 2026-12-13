@@ -281,7 +281,7 @@ def test_manifest_records_provider_glossary_version_and_final_output_digest(tmp_
         job.finalize(output, input_path=source, glossary_path=glossary)
     job.record_chunk(1, chunks[1], "الفصل الثاني")
     job.finalize(output, input_path=source, glossary_path=glossary)
-    assert output.read_text(encoding="utf-8") == "الفصل الأول\\n\\nالفصل الثاني"
+    assert output.read_text(encoding="utf-8") == "الفصل الأول\n\nالفصل الثاني"
     state = json.loads(path.read_text(encoding="utf-8"))
     assert state["provider"] == "ollama"
     assert state["glossary_version"] == sha256_file(glossary)
