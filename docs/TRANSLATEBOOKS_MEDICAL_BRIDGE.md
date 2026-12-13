@@ -157,6 +157,22 @@ to the established trusted schema can the existing glossary exporter include it.
 No sentence substring replacement or automatic trust promotion is performed.
 
 
+
+## Importing TBL corrections safely
+
+`import_tbl_glossary_as_review_candidates(path)` reads a local
+TranslateBooksWithLLMs JSON or CSV glossary export and converts every valid
+pair into an Omni review candidate. The importer checks the declared EN→AR
+language pair when JSON metadata is present, blocks PII, doses, measurements,
+frequencies, and negation-bearing entries, deduplicates identical pairs, and
+marks conflicting targets for the same source term. Every imported row has
+`status=candidate`, both validation flags false, and
+`export_eligible=false`. It does not update TMX, dictionaries,
+or the trusted glossary. A human must independently review and validate a
+candidate through the owning Omni workflow before it can become exportable.
+The importer is local-only and does not retain the source file path or raw
+glossary file in provenance.
+
 ## Integrated per-book medical context preparation
 
 The helper `packages.medical.tbl_book_workflow.prepare_tbl_book_context()`
