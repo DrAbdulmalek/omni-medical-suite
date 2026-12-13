@@ -79,6 +79,15 @@ def collect_exact_review_candidates(
     return [candidates[key] for key in sorted(candidates)]
 
 
+def _language_code(value: str) -> str:
+    normalized = value.strip().casefold()
+    if normalized in {"en", "eng", "english"}:
+        return "en"
+    if normalized in {"ar", "ara", "arabic"}:
+        return "ar"
+    return normalized
+
+
 def import_tbl_glossary_as_review_candidates(
     path: Path,
     *,
@@ -123,13 +132,11 @@ def import_tbl_glossary_as_review_candidates(
         raise GlossaryValidationError("Expected source language is required.")
     if not isinstance(target_lang, str) or not target_lang.strip():
         raise GlossaryValidationError("Expected target language is required.")
-    if declared_source is not None and str(declared_source).strip().casefold() not in {
-        source_lang.strip().casefold(), "en" if source_lang.strip().casefold() == "english" else source_lang.strip().casefold()
-    }:
+    if _language_code(source_lang) != "en" or _language_code(target_lang) != "ar":
+        raise GlossaryValidationError("Medical TBL glossary import supports English-to-Arabic only.")
+    if declared_source is not None and _language_code(str(declared_source)) != _language_code(source_lang):
         raise GlossaryValidationError("TBL glossary source language does not match the expected language.")
-    if declared_target is not None and str(declared_target).strip().casefold() not in {
-        target_lang.strip().casefold(), "ar" if target_lang.strip().casefold() == "arabic" else target_lang.strip().casefold()
-    }:
+    if declared_target is not None and _language_code(str(declared_target)) != _language_code(target_lang):
         raise GlossaryValidationError("TBL glossary target language does not match the expected language.")
 
     candidates: dict[tuple[str, str], dict[str, Any]] = {}
