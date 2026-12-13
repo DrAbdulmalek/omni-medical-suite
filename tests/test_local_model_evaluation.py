@@ -17,6 +17,7 @@ from packages.medical.local_model_evaluation import (
     _validated_ollama_url,
     benchmark_ollama,
     compare_ollama_models,
+    probe_ollama,
     estimate_model_fit,
     evaluate_medical_outputs,
     evaluate_ollama_medical_cases,
@@ -28,7 +29,7 @@ def hardware(**changes):
     values = dict(
         os_name="Linux", os_release="test", cpu_count=4,
         ram_total_bytes=16_000_000_000, ram_available_bytes=8_000_000_000,
-        gpu_name=None, gpu_vram_bytes=None, disk_free_bytes=20_000_000_000,
+        gpu_name=None, gpu_vram_available_bytes=None, disk_free_bytes=20_000_000_000,
     )
     values.update(changes)
     return HardwareSnapshot(**values)
@@ -91,7 +92,7 @@ def test_marginal_fit_is_caution_not_fit():
 
 def test_gpu_offload_is_caution_when_layer_placement_is_unknown():
     result = estimate_model_fit(
-        hardware(ram_available_bytes=2_000_000, gpu_vram_bytes=4_000_000),
+        hardware(ram_available_bytes=2_000_000, gpu_vram_available_bytes=4_000_000),
         model_size_bytes=3_000_000, context_tokens=100,
         kv_cache_bytes_per_token=1000,
     )
@@ -222,6 +223,32 @@ def test_model_comparison_is_explicit_sequential_and_requires_consent(monkeypatc
                 invalid, "synthetic prompt", consent=True, local_model_confirmed=True,
                 synthetic_data_confirmed=True,
             )
+
+
+def test_ollama_probe_requires_explicit_consent_and_is_read_only(monkeypatch):
+    import io
+
+    with pytest.raises(PermissionError, match="explicit opt-in"):
+        probe_ollama()
+
+    requested = {}
+
+    def fake_open(request, *, timeout):
+        requested["url"] = request.full_url
+        requested["method"] = request.get_method()
+        requested["timeout"] = timeout
+        return io.BytesIO(b'{"models":[{"name":"synthetic-model"}]}')
+
+    monkeypatch.setattr(
+        "packages.medical.local_model_evaluation._open_loopback_request",
+        fake_open,
+    )
+    assert probe_ollama(consent=True) == {"reachable": True, "model_count": 1}
+    assert requested == {
+        "url": "http://127.0.0.1:11434/api/tags",
+        "method": "GET",
+        "timeout": 2.0,
+    }
 
 
 def test_redirects_are_not_followed():
