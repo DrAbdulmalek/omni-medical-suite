@@ -85,8 +85,8 @@ def test_import_tbl_csv_deduplicates_pairs_and_marks_conflicting_targets(tmp_pat
     path.write_text(
         "source,target,category\n"
         "femoral neck,عنق الفخذ,anatomy\n"
-        "femoral neck,عنق الفخذ,anatomy\\n"
-        "femoral neck,رأس الفخذ,anatomy\\n",
+        "femoral neck,عنق الفخذ,anatomy\n"
+        "femoral neck,رأس الفخذ,anatomy\n",
         encoding="utf-8",
     )
     rows = import_tbl_glossary_as_review_candidates(path)
