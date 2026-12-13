@@ -131,7 +131,7 @@ returns that argument vector for review. It does not execute TBL. Upstream
 documentation: https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md#exit-code-and-resume.
 
 The synthetic checkpoint tests exercise Omni's local checkpoint primitive.
-In addition, `.github/workflows/tbl-upstream-runtime-smoke.yml` fetches the
+In addition, `.github/workflows/python-ci.yml (`tbl-upstream-runtime` job)` fetches the
 upstream TBL repository at a pinned commit into an ephemeral CI directory,
 installs its runtime dependencies, starts a loopback-only Ollama service with
 the small `qwen3:0.6b` model, exports a synthetic approved glossary, and invokes
