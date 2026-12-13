@@ -89,9 +89,10 @@ For medical books and reports, route scanned pages through the existing OCR
 pipeline before TBL. Treat the original file as immutable, preserve it beside
 the translated output, and perform a page/section-level human comparison of
 tables, figures, captions, abbreviations, negation, measurements, and drug
-strengths. The Omni adapter only prepares CLI arguments; it does not verify
-TBL's output structure. No live EPUB/DOCX/PDF format-preservation smoke test
-has been run in this PR.
+strengths. The Omni adapter prepares the approved glossary and CLI arguments; it does not
+verify clinical accuracy or full EPUB/DOCX/PDF layout preservation. The new
+runtime smoke workflow uses a synthetic TXT fixture only and makes no claim
+about the preservation of complex medical books or scanned PDFs.
 
 Upstream CLI reference:
 https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md
@@ -127,9 +128,17 @@ helper `build_tbl_resume_args(resume_id)` validates the job identifier and
 returns that argument vector for review. It does not execute TBL. Upstream
 documentation: https://github.com/hydropix/TranslateBooksWithLLMs/blob/main/docs/CLI.md#exit-code-and-resume.
 
-The synthetic checkpoint tests exercise Omni's local checkpoint primitive and
-the resume-argument contract. They do not execute the separate TBL application
-or prove that an actual TBL job can be interrupted and resumed in this runtime.
+The synthetic checkpoint tests exercise Omni's local checkpoint primitive.
+In addition, `.github/workflows/tbl-upstream-runtime-smoke.yml` fetches the
+upstream TBL repository at a pinned commit into an ephemeral CI directory,
+installs its runtime dependencies, starts a loopback-only Ollama service with
+the small `qwen3:0.6b` model, exports a synthetic approved glossary, and invokes
+the actual TBL CLI. The smoke harness observes a completed chunk in TBL's own
+SQLite checkpoint, terminates the process abruptly, resumes the same job via
+TBL's native `--resume` command, and verifies completed chunks remain unchanged
+and the output is finalized. This does not vendor or modify AGPL upstream code.
+It is an engineering integration smoke test only, not a translation-quality or
+clinical-safety validation. Its status is determined by the exact-head CI run.
 
 ## Specialty TM and dictionary suggestions
 
@@ -155,6 +164,7 @@ a suggestion before a later export. Creating the glossary requires the explicit
 `approved_to_create_glossary=True` approval argument. The helper refuses existing
 glossary/output files and does not execute TBL or manage its internal chunk loop.
 
-The Omni checkpoint primitive remains separately testable. Its state is not
-represented as an upstream TBL checkpoint, and no claim of real TBL runtime
-resume compatibility is made until an external TBL smoke test is run.
+The Omni checkpoint primitive remains separately testable and is not wired
+into TBL's internal chunk lifecycle. The runtime workflow tests TBL's own
+native checkpoint/resume path; it does not establish that TBL calls Omni's
+checkpoint class.
