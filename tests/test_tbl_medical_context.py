@@ -37,6 +37,29 @@ def test_tm_and_specialty_dictionary_feed_review_candidates_without_promotion():
     assert set(femoral["provenance"]) == {"orthopedic.tmx", "ortho-en-ar.csv"}
 
 
+def test_tm_dictionary_conflicts_are_preserved_and_flagged_for_review():
+    tm = ExactTranslationMemory([
+        {"en": "acetabular roof", "ar": "سقف الحُقّ", "source": "orthopedic.tmx"},
+    ])
+
+    class ConflictingRouter:
+        def lookup_translation_exact(self, text, target_lang):
+            assert target_lang == "ar"
+            if text == "acetabular roof":
+                return [{"target": "قبة الحُقّ", "category": "anatomy", "dictionary": "ortho.csv"}]
+            return []
+
+    rows = collect_exact_review_candidates(
+        ["acetabular roof"],
+        translation_memory=tm,
+        dictionary_router=ConflictingRouter(),
+    )
+    assert len(rows) == 2
+    assert all(row["conflict"] is True for row in rows)
+    assert all(row["conflicting_targets"] == ["سقف الحُقّ", "قبة الحُقّ"] for row in rows)
+    assert all(row["export_eligible"] is False for row in rows)
+
+
 def test_candidate_context_cannot_enter_trusted_tbl_glossary():
     tm = ExactTranslationMemory([{"en": "fracture healing", "ar": "التئام الكسر"}])
     rows = collect_exact_review_candidates(
