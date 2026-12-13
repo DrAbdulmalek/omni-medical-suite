@@ -104,6 +104,8 @@ def main() -> int:
     from translate import build_parser
     from src.core.job.config import JobConfig
     from packages.medical.tbl_book_workflow import prepare_tbl_book_context
+    from packages.medical.dictionary_router import SpecialtyDictionaryRouter
+    from packages.medical.translation_memory import ExactTranslationMemory
 
     with tempfile.TemporaryDirectory(prefix="omni-tbl-runtime-") as temp:
         work = Path(temp)
@@ -136,6 +138,8 @@ def main() -> int:
             terminology_phrases=[],
             approved_to_create_glossary=True,
             specialty="orthopedic_surgery",
+            translation_memory=ExactTranslationMemory([]),
+            dictionary_router=SpecialtyDictionaryRouter("orthopedic_surgery"),
         )
         if context.glossary_stats.get("approved") != 1:
             raise RuntimeError(f"Expected one approved glossary term: {context.glossary_stats}")
