@@ -83,8 +83,8 @@ def test_import_tbl_json_glossary_as_untrusted_review_candidates(tmp_path):
 def test_import_tbl_csv_deduplicates_pairs_and_marks_conflicting_targets(tmp_path):
     path = tmp_path / "tbl-glossary.csv"
     path.write_text(
-        "source,target,category\\n"
-        "femoral neck,عنق الفخذ,anatomy\\n"
+        "source,target,category\n"
+        "femoral neck,عنق الفخذ,anatomy\n"
         "femoral neck,عنق الفخذ,anatomy\\n"
         "femoral neck,رأس الفخذ,anatomy\\n",
         encoding="utf-8",
@@ -108,6 +108,14 @@ def test_import_tbl_glossary_blocks_unsafe_medical_rows_and_language_mismatch(tm
     }, ensure_ascii=False), encoding="utf-8")
     with pytest.raises(GlossaryValidationError, match="unsafe or invalid"):
         import_tbl_glossary_as_review_candidates(dose_path)
+
+    pii_path = tmp_path / "contact.json"
+    pii_path.write_text(json.dumps({
+        "source_lang": "English", "target_lang": "Arabic",
+        "terms": [{"source": "patient@example.org", "target": "عنوان"}],
+    }, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(GlossaryValidationError, match="identifying data"):
+        import_tbl_glossary_as_review_candidates(pii_path)
 
     language_path = tmp_path / "wrong-language.json"
     language_path.write_text(json.dumps({
