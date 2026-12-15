@@ -18,6 +18,15 @@ jobs:
         run: |
           pip install pip-tools
           pip-compile requirements.in --output-file requirements.txt --upgrade 2>/dev/null || true
+      - name: Reset spurious working-tree changes (LFS attribute mismatch)
+        # 237 ملفاً مطابقاً لأنماط LFS في .gitattributes مخزَّنة كمحتوى حقيقي لا كمؤشرات
+        # (325MB — ترحيل P1-4 أضاف القواعد دون ترحيل المحتوى). عند checkout يتلوث
+        # شجرة العمل في هذه الملفات تبعاً لإصدار git-lfs في صورة العدّاء، فيختنق
+        # create-pull-request عند checkout -B (فشل Nightly #192-#200، والالتزام نفسه
+        # نجح 13/12 وفشل 14/12 = انحراف صورة العدّاء على عيب كامن). نعيد فقط ملفات
+        # التلوث إلى محتوى الفهرس ونحفظ تغيير requirements.txt المقصود.
+        run: |
+          git diff --name-only -z | grep -zv '^requirements\.txt$' | xargs -0 -r git checkout -- || true
       - name: Create PR if changes
         uses: peter-evans/create-pull-request@v5
         with:
