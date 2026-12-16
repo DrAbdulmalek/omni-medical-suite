@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import importlib
 import logging
+import os
+import shutil
+import subprocess
 import sys
 import time
 from abc import ABC, abstractmethod
@@ -252,6 +255,37 @@ def _tesseract_langs() -> List[str]:
 
 # ── Registry ────────────────────────────────────────────────────────
 
+class _WaraqaAdapter(EngineAdapter):
+    """Waraqa — offline CPU Arabic OCR (ieasybooks/waraqa).
+
+    Available when the ``waraqa`` CLI is on PATH or pointed at via the
+    ``WARAQA_BIN`` environment variable. Healthcheck runs ``waraqa -V``
+    (no model weights loaded).
+    """
+
+    name = "Waraqa"
+    estimated_ram_gb = 0.6
+    supported_tasks = ["printed", "arabic", "turath", "book_layout", "latin"]
+
+    @staticmethod
+    def _bin() -> str:
+        return os.environ.get("WARAQA_BIN") or "waraqa"
+
+    def is_available(self) -> bool:
+        b = self._bin()
+        return os.path.isfile(b) or _has_binary(b)
+
+    def healthcheck(self) -> Dict[str, Any]:
+        try:
+            r = subprocess.run(
+                [self._bin(), "-V"], capture_output=True, text=True, timeout=30
+            )
+            version = (r.stdout or r.stderr).strip() or None
+            return {"ok": r.returncode == 0, "version": version, "details": {}}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc), "version": None, "details": {}}
+
+
 class EngineRegistry:
     """Central registry that probes engine availability at runtime.
 
@@ -277,6 +311,7 @@ class EngineRegistry:
         _QwenHandwrittenAdapter,
         _QARIAdapter,
         _NougatAdapter,
+        _WaraqaAdapter,
     ]
 
     def __init__(self, adapters: Optional[List[EngineAdapter]] = None) -> None:

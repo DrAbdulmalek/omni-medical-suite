@@ -3,7 +3,10 @@
 **نظام OCR طبي عربي متكامل** لمعالجة الوصفات الطبية والمستندات اليدوية.
 
 ### المميزات الرئيسية
-- 4 محركات OCR (Tesseract + EasyOCR + PaddleOCR + TrOCR)
+- 5 محركات OCR (Tesseract + EasyOCR + PaddleOCR + TrOCR + Waraqa)
+- Waraqa: OCR عربي محلي على CPU للطباعة الحديثة والتراثية — بلا GPU
+  وبلا إنترنت (`src/engines/waraqa_engine.py`، يكتشفه `EngineRegistry`
+  تلقائياً عند وجود أداة `waraqa` أو `WARAQA_BIN`)
 - تصحيح ذكي (HybridSpellChecker + Jais LLM)
 - معالجة متقدمة للصور (deskew, CLAHE, إزالة الخطوط)
 - واجهة Gradio + API + تطبيق سطح مكتب

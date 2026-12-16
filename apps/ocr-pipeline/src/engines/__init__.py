@@ -19,6 +19,8 @@ Available engines
   with table recognition and layout analysis.
 - :class:`~src.engines.trocr_engine.TrOCREngine` — Microsoft TrOCR
   via HuggingFace transformers.
+- :class:`~src.engines.waraqa_engine.WaraqaEngine` — Waraqa offline
+  CPU Arabic OCR (turath-aware) via the ``waraqa`` CLI.
 - :class:`~src.engines.ensemble.EnsembleOCR` — multi-engine fusion
   with weighted voting and text alignment.
 
@@ -46,6 +48,7 @@ from src.engines.paddleocr_engine import PaddleOCREngine
 # Concrete engine implementations
 from src.engines.tesseract_engine import TesseractEngine
 from src.engines.trocr_engine import TrOCREngine
+from src.engines.waraqa_engine import WaraqaEngine
 
 __all__ = [
     "BBox",
@@ -59,4 +62,5 @@ __all__ = [
     # Engines
     "TesseractEngine",
     "TrOCREngine",
+    "WaraqaEngine",
 ]
