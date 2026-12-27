@@ -67,25 +67,9 @@ OMNI_HF_EXPORT_RAW_TEXT = _omni_env_flag("OMNI_HF_EXPORT_RAW_TEXT", False)
 
 MEDICAL_MIN_CONFIDENCE = float(os.getenv("MEDICAL_MIN_CONFIDENCE", "70"))
 
-# ── Conditional Imports ─────────────────────────────────────────────────────
-HAS_LLM = False
-HAS_HF = False
-
-if ENABLE_LLM:
-    try:
-        from src.llm.proofreader import MedicalProofreader
-        from src.ner.jais_ner import JaisNER
-        HAS_LLM = True
-        logger.info("Jais LLM modules loaded (GPU required)")
-    except ImportError as e:
-        logger.warning(f"LLM modules not available: {e}")
-
-try:
-    from datasets import Dataset, load_dataset
-    from huggingface_hub import HfApi
-    HAS_HF = True
-except ImportError:
-    logger.warning("HuggingFace libs not available — save disabled")
+# Direct HF dataset upload is intentionally disabled until this Space shares
+# the primary application's durable, content-bound consent ledger and
+# destination-scoped authorization. No remote dataset client is initialized.
 
 # ── Initialize OCR Engines ──────────────────────────────────────────────────
 logger.info("Initializing OCR engines...")
@@ -649,101 +633,20 @@ def full_process(image) -> Tuple:
 # ── Save to HuggingFace ────────────────────────────────────────────────────
 
 def save_to_hf(corrected_text: str, original_text: str, ner_text: str, category: str, approved: bool, confidence: float) -> str:
-    """Persist a reviewed correction only after mandatory approval and confidence gate.
+    """Compatibility stub: independent HF Space export is disabled.
 
-    P0-A fail-closed egress policy (mirrors app/services/hf_dataset_service.py):
-      1. Master kill-switch: no Hub push unless OMNI_HF_EXPORT_ENABLED=true.
-      2. The approved flag doubles as the per-row consent marker.
-      3. The payload is metadata-only (content_hash/category/timestamp/consent/
-         raw_retained_locally) unless OMNI_HF_EXPORT_RAW_TEXT=true — raw OCR
-         text, corrected text and NER entities never leave this Space by
-         default.
-      4. Dataset visibility: private by default via HF_DATASET_PRIVATE;
-         public requires the explicit literal "false" opt-in.
+    The primary application has durable, content-bound consent and
+    destination-scoped authorization. This separate Space uploader does not.
+    Keep the strict visibility/token policy helpers for regression coverage,
+    but do not perform any remote read or write until ledger parity exists.
     """
-    if not HAS_HF:
-        return "HuggingFace libraries not available. Install datasets and huggingface_hub."
-
-    if not OMNI_HF_EXPORT_ENABLED:
-        logger.warning("save_to_hf refused: Hub export is disabled (OMNI_HF_EXPORT_ENABLED)")
-        return (
-            "BLOCKED: Hub export is disabled by default (OMNI_HF_EXPORT_ENABLED != true). "
-            "No data was uploaded. Enabling it is an explicit operator decision with "
-            "PHI implications."
-        )
-
-    # Do not rely on cached Hugging Face credentials: this export path requires
-    # an explicit non-empty token, matching the primary app fail-closed gate.
     if not has_explicit_hf_token(HF_TOKEN):
         return "BLOCKED: HF_TOKEN is required; no Hub read or write was attempted."
-
-    if not approved:
-        return "BLOCKED: Human approval is required before saving corrected medical text."
-    try:
-        confidence = float(confidence)
-    except (TypeError, ValueError):
-        confidence = 0.0
-    if confidence < MEDICAL_MIN_CONFIDENCE:
-        return f"BLOCKED: OCR confidence {confidence:.1f}% is below the required {MEDICAL_MIN_CONFIDENCE:.1f}% threshold."
-    if not corrected_text or not corrected_text.strip():
-        return "No text to save"
-
-    try:
-        import pandas as pd
-
-        full_row = {
-            "incorrect_ocr_output": str(original_text or ""),
-            "correct_text": str(corrected_text),
-            "category": str(category),
-            "ner_entities": ner_text,
-            "timestamp": datetime.now().isoformat(),
-        }
-
-        # P0-A raw-text gate: metadata-only payload unless explicitly opted in.
-        if OMNI_HF_EXPORT_RAW_TEXT:
-            payload_row = dict(full_row)
-            payload_row["content_hash"] = hashlib.md5(
-                (str(original_text or "") + str(corrected_text)).encode()
-            ).hexdigest()[:12]
-            payload_row["consent"] = bool(approved)
-        else:
-            payload_row = {
-                "content_hash": hashlib.md5(
-                    (str(original_text or "") + str(corrected_text)).encode()
-                ).hexdigest()[:12],
-                "category": str(category),
-                "timestamp": full_row["timestamp"],
-                "consent": bool(approved),
-                "raw_retained_locally": True,
-            }
-
-        # No-column-loss merge: concat with a pandas union so pushing to an
-        # existing dataset with different columns can never silently drop
-        # the old rows (the previous dict-append lost columns on mismatch).
-        try:
-            existing_df = load_dataset(HF_DATASET, split="train").to_pandas()
-            new_df = pd.DataFrame([payload_row])
-            merged_df = pd.concat([existing_df, new_df], ignore_index=True)
-        except Exception:
-            merged_df = pd.DataFrame([payload_row])
-
-        new_ds = Dataset.from_pandas(merged_df)
-
-        push_kwargs = {"repo_id": HF_DATASET, "private": HF_DATASET_PRIVATE}
-        if not HF_DATASET_PRIVATE:
-            logger.warning(
-                "Hub dataset will be PUBLIC — explicit HF_DATASET_PRIVATE=false opt-in"
-            )
-        if HF_TOKEN:
-            push_kwargs["token"] = HF_TOKEN
-        new_ds.push_to_hub(**push_kwargs)
-
-        total = len(new_ds)
-        logger.info(f"Saved to HF: {total} total samples (raw_text_export={OMNI_HF_EXPORT_RAW_TEXT})")
-        return f"Saved successfully! Total samples: {total}"
-    except Exception as e:
-        logger.error(f"Save error: {e}")
-        return f"Save error: {str(e)}"
+    return (
+        "BLOCKED: Direct Hugging Face export from this Space is disabled until "
+        "durable, content-bound consent-ledger and destination-authorization "
+        "parity is implemented. No data was uploaded."
+    )
 
 
 # ── Translation (lazy-loaded) ─────────────────────────────────────────────
@@ -933,9 +836,9 @@ with gr.Blocks(
                     choices=["prescription", "report", "handwriting", "lab_result", "other"],
                     value="prescription", label="Document Type",
                 )
-                approved = gr.Checkbox(label="I have reviewed the raw/corrected text and approve this medical correction", value=False)
+                approved = gr.Checkbox(label="HF export is disabled pending durable consent-ledger parity", value=False, interactive=False)
                 confidence = gr.Number(label="OCR Confidence (%)", value=0, interactive=False)
-                save_btn = gr.Button("Save Reviewed Correction to HF Dataset", variant="secondary")
+                save_btn = gr.Button("HF Dataset export disabled", variant="secondary", interactive=False)
                 save_status = gr.Textbox(label="Save Status", interactive=False)
 
             process_btn.click(
