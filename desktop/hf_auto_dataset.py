@@ -97,7 +97,7 @@ class HFAutoDatasetManager:
         if not self.hf_token:
             print("⚠️ No HF_TOKEN provided. Dataset creation will fail.")
 
-    def create_dataset(self, dataset_type: str, private: bool = False) -> str:
+    def create_dataset(self, dataset_type: str, private: bool = True) -> str:
         """
         إنشاء Dataset جديد على HF
 
@@ -108,6 +108,10 @@ class HFAutoDatasetManager:
         Returns:
             اسم الـ Dataset الكامل
         """
+        if not self.hf_token or self.api is None:
+            raise RuntimeError("An explicit HF_TOKEN is required; no cached credential fallback is allowed.")
+        if private is not True:
+            raise ValueError("Public dataset creation is disabled for medical datasets.")
         if dataset_type not in self.DATASET_TYPES:
             raise ValueError(f"Unknown dataset type: {dataset_type}. Available: {list(self.DATASET_TYPES.keys())}")
 
@@ -123,7 +127,10 @@ class HFAutoDatasetManager:
                 token=self.hf_token,
                 exist_ok=True
             )
-            print(f"✅ Dataset repo created/verified: {dataset_name}")
+            info = self.api.dataset_info(repo_id=dataset_name)
+            if getattr(info, "private", None) is not True:
+                raise RuntimeError("Target dataset is not verified private; refusing README upload.")
+            print(f"✅ Private dataset repo created/verified: {dataset_name}")
 
             # إنشاء ملف README.md
             readme_content = f"""---
@@ -216,69 +223,23 @@ dataset = load_dataset("{dataset_name}")
                             confidence_before: float = 0.0,
                             confidence_after: float = 0.0,
                             user_id: str = "anonymous") -> bool:
-        """
-        إضافة سجل تصحيح إلى Dataset
+        """Keep medical corrections local until the durable consent ledger is integrated."""
+        record = {
+            "dataset_name": dataset_name,
+            "image_path": str(image_path),
+            "incorrect_ocr_output": incorrect_text,
+            "correct_text": correct_text,
+            "category": category,
+            "source": source,
+            "confidence_before": confidence_before,
+            "confidence_after": confidence_after,
+            "user_id": user_id,
+            "blocked_reason": "remote export disabled pending consent-ledger parity",
+        }
+        self._save_local_backup(record, "correction")
+        print("🛑 BLOCKED: remote correction upload is disabled pending durable consent-ledger parity.")
+        return False
 
-        Args:
-            dataset_name: اسم الـ Dataset الكامل
-            image_path: مسار الصورة
-            incorrect_text: النص الخاطئ
-            correct_text: النص الصحيح
-            category: التصنيف
-            source: المصدر
-            confidence_before: الثقة قبل التصحيح
-            confidence_after: الثقة بعد التصحيح
-            user_id: معرف المستخدم
-
-        Returns:
-            True if successful
-        """
-        try:
-            # قراءة الصورة
-            image = cv2.imread(image_path)
-            if image is None:
-                print(f"❌ Cannot read image: {image_path}")
-                return False
-
-            # تحويل BGR إلى RGB
-            image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-
-            # إنشاء سجل
-            record = {
-                "image": image_rgb,
-                "incorrect_ocr_output": incorrect_text,
-                "correct_text": correct_text,
-                "category": category,
-                "source": source,
-                "confidence_before": confidence_before,
-                "confidence_after": confidence_after,
-                "timestamp": datetime.now().isoformat(),
-                "user_id": user_id,
-                "image_quality_score": self._calculate_quality_score(image),
-            }
-
-            # تحميل الـ Dataset الموجود أو إنشاء جديد
-            try:
-                from datasets import load_dataset
-                existing = load_dataset(dataset_name, split="train")
-                records = existing.to_dict()
-                # إضافة السجل الجديد
-                for key in records:
-                    records[key].append(record[key])
-                new_dataset = Dataset.from_dict(records)
-            except:
-                new_dataset = Dataset.from_dict({k: [v] for k, v in record.items()})
-
-            # رفع الـ Dataset
-            new_dataset.push_to_hub(dataset_name, token=self.hf_token)
-            print(f"✅ Correction added to {dataset_name}")
-            return True
-
-        except Exception as e:
-            print(f"❌ Failed to add correction: {e}")
-            # حفظ محلي كاحتياطي
-            self._save_local_backup(record, "correction")
-            return False
 
     def add_scanner_log(self,
                        dataset_name: str,
@@ -287,63 +248,20 @@ dataset = load_dataset("{dataset_name}")
                        processing_options: dict[str, Any],
                        processing_time_ms: float,
                        deskew_angle: float = 0.0) -> bool:
-        """
-        إضافة سجل معالجة Scanner
+        """Keep scanner records local until export authorization is integrated."""
+        record = {
+            "dataset_name": dataset_name,
+            "original_image_path": original_image_path,
+            "processed_image_path": processed_image_path,
+            "processing_options": processing_options,
+            "processing_time_ms": processing_time_ms,
+            "deskew_angle": deskew_angle,
+            "blocked_reason": "remote export disabled pending consent-ledger parity",
+        }
+        self._save_local_backup(record, "scanner_log")
+        print("🛑 BLOCKED: remote scanner-log upload is disabled pending durable authorization.")
+        return False
 
-        Args:
-            dataset_name: اسم الـ Dataset
-            original_image_path: مسار الصورة الأصلية
-            processed_image_path: مسار الصورة المعالجة
-            processing_options: خيارات المعالجة
-            processing_time_ms: وقت المعالجة بالمللي ثانية
-            deskew_angle: زاوية الميل المصححة
-
-        Returns:
-            True if successful
-        """
-        try:
-            original = cv2.imread(original_image_path)
-            processed = cv2.imread(processed_image_path)
-
-            if original is None or processed is None:
-                print("❌ Cannot read images")
-                return False
-
-            record = {
-                "original_image": cv2.cvtColor(original, cv2.COLOR_BGR2RGB),
-                "processed_image": cv2.cvtColor(processed, cv2.COLOR_BGR2RGB),
-                "processing_options": json.dumps(processing_options),
-                "processing_time_ms": processing_time_ms,
-                "shadow_removed": processing_options.get("shadow_removal", False),
-                "deskew_angle": deskew_angle,
-                "perspective_corrected": processing_options.get("perspective", False),
-                "denoise_applied": processing_options.get("denoise", False),
-                "contrast_enhanced": processing_options.get("enhance_contrast", False),
-                "auto_crop_applied": processing_options.get("auto_crop", False),
-                "input_dimensions": f"{original.shape[1]}x{original.shape[0]}",
-                "output_dimensions": f"{processed.shape[1]}x{processed.shape[0]}",
-                "timestamp": datetime.now().isoformat(),
-            }
-
-            # تحميل أو إنشاء Dataset
-            try:
-                from datasets import load_dataset
-                existing = load_dataset(dataset_name, split="train")
-                records = existing.to_dict()
-                for key in records:
-                    records[key].append(record[key])
-                new_dataset = Dataset.from_dict(records)
-            except:
-                new_dataset = Dataset.from_dict({k: [v] for k, v in record.items()})
-
-            new_dataset.push_to_hub(dataset_name, token=self.hf_token)
-            print(f"✅ Scanner log added to {dataset_name}")
-            return True
-
-        except Exception as e:
-            print(f"❌ Failed to add scanner log: {e}")
-            self._save_local_backup(record, "scanner_log")
-            return False
 
     def add_training_pair(self,
                          dataset_name: str,
@@ -352,60 +270,19 @@ dataset = load_dataset("{dataset_name}")
                          category: str = "prescription",
                          font_type: str = "printed",
                          language: str = "ar") -> bool:
-        """
-        إضافة زوج تدريبي (صورة + نص)
-
-        Args:
-            dataset_name: اسم الـ Dataset
-            image_path: مسار الصورة
-            text: النص المقابل
-            category: التصنيف
-            font_type: نوع الخط
-            language: اللغة
-
-        Returns:
-            True if successful
-        """
-        try:
-            image = cv2.imread(image_path)
-            if image is None:
-                print(f"❌ Cannot read image: {image_path}")
-                return False
-
-            # حساب جودة الصورة
-            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-            blur = cv2.Laplacian(gray, cv2.CV_64F).var()
-            quality = "high" if blur > 500 else "medium" if blur > 200 else "low"
-
-            record = {
-                "image": cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
-                "text": text,
-                "category": category,
-                "font_type": font_type,
-                "language": language,
-                "quality_label": quality,
-                "timestamp": datetime.now().isoformat(),
-            }
-
-            # تحميل أو إنشاء
-            try:
-                from datasets import load_dataset
-                existing = load_dataset(dataset_name, split="train")
-                records = existing.to_dict()
-                for key in records:
-                    records[key].append(record[key])
-                new_dataset = Dataset.from_dict(records)
-            except:
-                new_dataset = Dataset.from_dict({k: [v] for k, v in record.items()})
-
-            new_dataset.push_to_hub(dataset_name, token=self.hf_token)
-            print(f"✅ Training pair added to {dataset_name}")
-            return True
-
-        except Exception as e:
-            print(f"❌ Failed to add training pair: {e}")
-            self._save_local_backup(record, "training_pair")
-            return False
+        """Keep training pairs local until per-sample authorization is integrated."""
+        record = {
+            "dataset_name": dataset_name,
+            "image_path": image_path,
+            "text": text,
+            "category": category,
+            "font_type": font_type,
+            "language": language,
+            "blocked_reason": "remote export disabled pending consent-ledger parity",
+        }
+        self._save_local_backup(record, "training_pair")
+        print("🛑 BLOCKED: remote training-pair upload is disabled pending durable authorization.")
+        return False
 
     def _calculate_quality_score(self, image: np.ndarray) -> float:
         """حساب درجة جودة الصورة"""

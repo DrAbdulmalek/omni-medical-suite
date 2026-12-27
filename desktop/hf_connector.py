@@ -118,62 +118,18 @@ class HFConnector:
                              raw_text: str,
                              corrected_text: str,
                              category: str = "prescription") -> bool:
-        """
-        إرسال تصحيح إلى HF Dataset
-
-        Args:
-            image_path: مسار الصورة
-            raw_text: النص الأصلي من OCR
-            corrected_text: النص المصحح
-            category: نوع المستند
-
-        Returns:
-            True if successful
-        """
-        if not self.hf_token:
-            print("❌ HF_TOKEN required for dataset uploads")
-            return False
-
-        try:
-            import pandas as pd
-            from datasets import Dataset
-
-            # إنشاء سجل
-            record = {
-                "image_path": str(image_path),
-                "incorrect_ocr_output": raw_text,
-                "correct_text": corrected_text,
-                "category": category,
-                "timestamp": datetime.now().isoformat()
-            }
-
-            # حفظ محلي مؤقت
-            temp_dir = Path(tempfile.gettempdir()) / "hf_corrections"
-            temp_dir.mkdir(exist_ok=True)
-
-            csv_path = temp_dir / f"correction_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-            df = pd.DataFrame([record])
-            df.to_csv(csv_path, index=False)
-
-            # دفع إلى HF (يتطلب datasets library)
-            try:
-                from datasets import load_dataset
-                existing = load_dataset(self.dataset_name, split="train")
-                combined = pd.concat([existing.to_pandas(), df], ignore_index=True)
-            except:
-                combined = df
-
-            dataset = Dataset.from_pandas(combined)
-            dataset.push_to_hub(self.dataset_name, token=self.hf_token)
-
-            print(f"✅ Correction saved to {self.dataset_name}")
-            return True
-
-        except Exception as e:
-            print(f"❌ Failed to upload correction: {e}")
-            # حفظ محلي كاحتياطي
-            self._save_local_backup(record)
-            return False
+        """Retain correction locally; remote upload is disabled pending ledger parity."""
+        record = {
+            "image_path": str(image_path),
+            "incorrect_ocr_output": raw_text,
+            "correct_text": corrected_text,
+            "category": category,
+            "timestamp": datetime.now().isoformat(),
+            "blocked_reason": "remote export disabled pending consent-ledger parity",
+        }
+        self._save_local_backup(record)
+        print("🛑 BLOCKED: remote correction upload is disabled pending durable consent-ledger parity.")
+        return False
 
     def _save_local_backup(self, record: dict):
         """حفظ احتياطي محلي"""
@@ -245,26 +201,9 @@ class HFConnector:
         return results
 
     def sync_local_to_hf(self, local_dataset_path: str):
-        """مزامنة Dataset محلي مع HF"""
-        if not self.hf_token:
-            print("❌ HF_TOKEN required")
-            return False
-
-        try:
-            import pandas as pd
-            from datasets import Dataset
-
-            # قراءة البيانات المحلية
-            df = pd.read_csv(local_dataset_path)
-            dataset = Dataset.from_pandas(df)
-
-            # دفع إلى HF
-            dataset.push_to_hub(self.dataset_name, token=self.hf_token)
-            print(f"✅ Synced {len(df)} records to {self.dataset_name}")
-            return True
-        except Exception as e:
-            print(f"❌ Sync failed: {e}")
-            return False
+        """Keep local datasets local until per-record authorization is integrated."""
+        print("🛑 BLOCKED: local-to-HF dataset synchronization is disabled pending durable consent-ledger parity.")
+        return False
 
 
 # ==================== INTEGRATION WITH DESKTOP APP ====================
@@ -319,23 +258,9 @@ class DesktopHFIntegration:
                 return {"error": "No preprocessor available"}
 
     def auto_upload_corrections(self, corrections_folder: str):
-        """رفع تصحيحات محلية تلقائياً"""
-        folder = Path(corrections_folder)
-        if not folder.exists():
-            print(f"❌ Folder not found: {corrections_folder}")
-            return
-
-        json_files = list(folder.glob("*.json"))
-        for jf in json_files:
-            with open(jf, encoding='utf-8') as f:
-                record = json.load(f)
-
-            self.connector.send_correction_to_hf(
-                image_path=record.get("image_path", ""),
-                raw_text=record.get("incorrect_ocr_output", ""),
-                corrected_text=record.get("correct_text", ""),
-                category=record.get("category", "prescription")
-            )
+        """Automatic correction uploads are disabled until every row has durable consent."""
+        print("🛑 BLOCKED: automatic HF correction uploads are disabled pending durable consent-ledger parity.")
+        return False
 
 
 # ==================== CLI INTERFACE ====================
