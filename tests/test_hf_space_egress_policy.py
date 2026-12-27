@@ -22,7 +22,7 @@ def test_hf_space_visibility_public_requires_exact_false_literal():
     assert hf_dataset_is_private(" false ") is False
 
 
-@pytest.mark.parametrize("value", [None, "", " ", "\\t", "\\n"])
+@pytest.mark.parametrize("value", [None, "", " ", "\t", "\n"])
 def test_hf_space_requires_non_empty_explicit_token(value):
     assert has_explicit_hf_token(value) is False
 
