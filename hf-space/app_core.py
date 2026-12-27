@@ -44,7 +44,9 @@ logger = logging.getLogger(__name__)
 ENABLE_LLM = os.getenv("ENABLE_LLM", "false").lower() == "true"
 HF_TOKEN = os.getenv("HF_TOKEN", "")
 HF_DATASET = "DrAbdulmalek/arabic-medical-ocr-corrections"
-HF_DATASET_PRIVATE = os.getenv("HF_DATASET_PRIVATE", "true").lower() == "true"
+from security_policy import hf_dataset_is_private, has_explicit_hf_token
+
+HF_DATASET_PRIVATE = hf_dataset_is_private(os.getenv("HF_DATASET_PRIVATE"))
 
 # P0-A fail-closed egress policy (mirrors app/services/hf_dataset_service.py):
 #   - Hub export is OPT-IN and DISABLED by default (master kill-switch).
@@ -669,6 +671,11 @@ def save_to_hf(corrected_text: str, original_text: str, ner_text: str, category:
             "No data was uploaded. Enabling it is an explicit operator decision with "
             "PHI implications."
         )
+
+    # Do not rely on cached Hugging Face credentials: this export path requires
+    # an explicit non-empty token, matching the primary app fail-closed gate.
+    if not has_explicit_hf_token(HF_TOKEN):
+        return "BLOCKED: HF_TOKEN is required; no Hub read or write was attempted."
 
     if not approved:
         return "BLOCKED: Human approval is required before saving corrected medical text."
