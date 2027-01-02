@@ -618,12 +618,12 @@ def load_scanner_queue(files):
         return None, gr.update(choices=[], value=None), None, "⚠️ اختر صورة واحدة أو أكثر أو ملف PDF."
     paths = [item if isinstance(item, str) else getattr(item, "name", "") for item in files]
     try:
-        batch = _intake_import_sources(paths)
+        batch = _intake_import_sources(\n            paths, max_file_bytes=20 * 1024 * 1024, max_pages=20,\n            max_pdf_pages=20, max_pixels=10_000_000,\n        )
         state = {"sources": batch.sources, "pages": batch.pages, "removed": (), "processed": None}
         selected = batch.pages[0].page_id
         status = (
             f"✅ تم استيراد **{len(batch.sources)} مصدر** و**{len(batch.pages)} صفحة**. "
-            "الأصول محفوظة في الذاكرة؛ لم تُعدّل الملفات الأصلية."
+            "الأصول محفوظة في الذاكرة؛ لم تُعدّل الملفات الأصلية. حدود الجلسة: 20 ملفاً/صفحة PDF كحد أقصى، 20 صفحة إجمالاً، 20 MiB للملف، و10 MP للصفحة."
         )
         return state, _queue_dropdown_update(state, selected), _queue_preview(state, selected), status
     except Exception as exc:
