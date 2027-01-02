@@ -623,7 +623,7 @@ def load_scanner_queue(files):
         selected = batch.pages[0].page_id
         status = (
             f"✅ تم استيراد **{len(batch.sources)} مصدر** و**{len(batch.pages)} صفحة**. "
-            "الأصول محفوظة في الذاكرة؛ لم تُعدّل الملفات الأصلية. حدود الجلسة: 20 ملفاً/صفحة PDF كحد أقصى، 20 صفحة إجمالاً، 20 MiB للملف، و10 MP للصفحة."
+            "الأصول محفوظة في الذاكرة؛ لم تُعدّل الملفات الأصلية. حدود الجلسة: 20 صفحة إجمالاً، و20 صفحة لكل PDF، و20 MiB لكل ملف، و10 MP لكل صفحة."
         )
         return state, _queue_dropdown_update(state, selected), _queue_preview(state, selected), status
     except Exception as exc:
