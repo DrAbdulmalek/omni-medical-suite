@@ -618,7 +618,10 @@ def load_scanner_queue(files):
         return None, gr.update(choices=[], value=None), None, "⚠️ اختر صورة واحدة أو أكثر أو ملف PDF."
     paths = [item if isinstance(item, str) else getattr(item, "name", "") for item in files]
     try:
-        batch = _intake_import_sources(\n            paths, max_file_bytes=20 * 1024 * 1024, max_pages=20,\n            max_pdf_pages=20, max_pixels=10_000_000,\n        )
+        batch = _intake_import_sources(
+            paths, max_file_bytes=20 * 1024 * 1024, max_pages=20,
+            max_pdf_pages=20, max_pixels=10_000_000,
+        )
         state = {"sources": batch.sources, "pages": batch.pages, "removed": (), "processed": None}
         selected = batch.pages[0].page_id
         status = (
