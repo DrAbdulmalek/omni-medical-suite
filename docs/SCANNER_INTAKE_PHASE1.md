@@ -20,9 +20,10 @@ packages/scanner_fixer[pdf]`).
 ## Minimal use
 
 ```python
-from scanner_fixer.intake import import_sources, export_pages_pdf
+from scanner_fixer.intake import import_sources, process_pages, export_pages_pdf
 
 batch = import_sources(["page-1.jpg", "pages.pdf", "page-2.png"])
-# Process page.image copies with the existing scanner_fixer pipeline.
-export_pages_pdf(batch.pages, "./output/medical-scan.pdf")
+# Process copied page images through the existing scanner_fixer pipeline.
+processed = process_pages(batch.pages)
+export_pages_pdf(processed, "./output/medical-scan.pdf")
 ```
