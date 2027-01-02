@@ -40,10 +40,21 @@ try:
     from scanner_fixer.deskew import detect_skew_angle
     from scanner_fixer.crop import auto_crop
     from scanner_fixer.enhance import enhance_for_ocr
+    from scanner_fixer.intake import (
+        import_sources as _intake_import_sources,
+        process_pages as _intake_process_pages,
+        export_pages_pdf as _intake_export_pages_pdf,
+        reorder_page as _intake_reorder_page,
+        rotate_page as _intake_rotate_page,
+        remove_page as _intake_remove_page,
+        restore_page as _intake_restore_page,
+    )
 
     SCANNER_FIXER_AVAILABLE = True
+    SCANNER_INTAKE_AVAILABLE = True
 except ImportError:
     SCANNER_FIXER_AVAILABLE = False
+    SCANNER_INTAKE_AVAILABLE = False
 
 # ---------------------------------------------------------------------------
 # scanner_tab: enhanced scanner UI helpers (manual crop + advanced edges)
@@ -576,6 +587,114 @@ def run_review(
         *[f"- {reason}" for reason in reasons],
     ])
     return fixed_text, fields, recommendation
+
+
+
+
+# ===========================================================================
+# Multi-page scanner queue callbacks (local-only, reversible UI state)
+# ===========================================================================
+def _queue_dropdown_update(state: Optional[dict], selected_id: Optional[str] = None):
+    pages = list((state or {}).get("pages", ()))
+    choices = [
+        (f"{index + 1}. {page.source_name} — صفحة {page.page_number}", page.page_id)
+        for index, page in enumerate(pages)
+    ]
+    if selected_id not in {page.page_id for page in pages}:
+        selected_id = pages[0].page_id if pages else None
+    return gr.update(choices=choices, value=selected_id)
+
+
+def _queue_preview(state: Optional[dict], selected_id: Optional[str]):
+    pages = list((state or {}).get("pages", ()))
+    page = next((item for item in pages if item.page_id == selected_id), None)
+    return page.image.copy() if page is not None else None
+
+
+def load_scanner_queue(files):
+    if not SCANNER_INTAKE_AVAILABLE:
+        return None, gr.update(choices=[], value=None), None, "❌ واجهة الاستيراد غير متاحة؛ تحقق من تثبيت scanner_fixer."
+    if not files:
+        return None, gr.update(choices=[], value=None), None, "⚠️ اختر صورة واحدة أو أكثر أو ملف PDF."
+    paths = [item if isinstance(item, str) else getattr(item, "name", "") for item in files]
+    try:
+        batch = _intake_import_sources(paths)
+        state = {"sources": batch.sources, "pages": batch.pages, "removed": (), "processed": None}
+        selected = batch.pages[0].page_id
+        status = (
+            f"✅ تم استيراد **{len(batch.sources)} مصدر** و**{len(batch.pages)} صفحة**. "
+            "الأصول محفوظة في الذاكرة؛ لم تُعدّل الملفات الأصلية."
+        )
+        return state, _queue_dropdown_update(state, selected), _queue_preview(state, selected), status
+    except Exception as exc:
+        return None, gr.update(choices=[], value=None), None, f"❌ تعذّر الاستيراد: {exc}"
+
+
+def update_scanner_queue(state, selected_id, action):
+    if not state or not state.get("pages"):
+        return state, gr.update(choices=[], value=None), None, "⚠️ لا توجد صفحات في قائمة العمل."
+    pages = tuple(state["pages"])
+    removed = list(state.get("removed", ()))
+    try:
+        current = next((page for page in pages if page.page_id == selected_id), None)
+        if action in {"up", "down", "rotate", "remove"} and current is None:
+            raise ValueError("اختر صفحة صالحة أولاً.")
+        if action == "up":
+            pages = _intake_reorder_page(pages, selected_id, -1)
+        elif action == "down":
+            pages = _intake_reorder_page(pages, selected_id, 1)
+        elif action == "rotate":
+            pages = tuple(
+                _intake_rotate_page(page, 90) if page.page_id == selected_id else page
+                for page in pages
+            )
+        elif action == "remove":
+            pages, removed_page = _intake_remove_page(pages, selected_id)
+            removed.append(removed_page)
+        elif action == "restore":
+            if not removed:
+                raise ValueError("لا توجد صفحة محذوفة لاستعادتها.")
+            pages = _intake_restore_page(pages, removed.pop())
+        else:
+            raise ValueError("عملية غير معروفة.")
+        state = {**state, "pages": pages, "removed": tuple(removed), "processed": None}
+        selected = selected_id if any(page.page_id == selected_id for page in pages) else (
+            pages[0].page_id if pages else None
+        )
+        status = f"📄 الصفحات النشطة: **{len(pages)}** — المحذوفة القابلة للاستعادة: **{len(removed)}**."
+        return state, _queue_dropdown_update(state, selected), _queue_preview(state, selected), status
+    except Exception as exc:
+        return state, _queue_dropdown_update(state, selected_id), _queue_preview(state, selected_id), f"⚠️ {exc}"
+
+
+def select_scanner_queue_page(state, selected_id):
+    return _queue_preview(state, selected_id)
+
+
+def process_scanner_queue(state):
+    if not state or not state.get("pages"):
+        return state, None, "⚠️ لا توجد صفحات لمعالجتها."
+    try:
+        processed = _intake_process_pages(state["pages"])
+        state = {**state, "processed": processed}
+        return state, _queue_preview(state, processed[0].page_id), (
+            f"✅ تمت معالجة **{len(processed)} صفحة**. بقيت النسخ الأصلية دون تغيير؛ "
+            "التصدير سيستخدم النسخ المعالجة."
+        )
+    except Exception as exc:
+        return state, None, f"❌ فشلت المعالجة: {exc}"
+
+
+def export_scanner_queue(state):
+    if not state or not state.get("pages"):
+        return None, "⚠️ لا توجد صفحات للتصدير."
+    pages = state.get("processed") or state["pages"]
+    try:
+        output = str(Path(tempfile.mkdtemp(prefix="omni_scan_export_")) / "scanned-document.pdf")
+        path = _intake_export_pages_pdf(pages, output)
+        return str(path), f"✅ تم إنشاء PDF محلي من **{len(pages)} صفحة**."
+    except Exception as exc:
+        return None, f"❌ فشل التصدير: {exc}"
 
 
 # ===========================================================================
