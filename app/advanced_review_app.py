@@ -673,13 +673,14 @@ def select_scanner_queue_page(state, selected_id):
     return _queue_preview(state, selected_id)
 
 
-def process_scanner_queue(state):
+def process_scanner_queue(state, selected_id=None):
     if not state or not state.get("pages"):
         return state, None, "⚠️ لا توجد صفحات لمعالجتها."
     try:
         processed = _intake_process_pages(state["pages"])
         state = {**state, "processed": processed}
-        return state, _queue_preview(state, processed[0].page_id), (
+        preview_id = selected_id if any(page.page_id == selected_id for page in processed) else processed[0].page_id
+        return state, _queue_preview(state, preview_id), (
             f"✅ تمت معالجة **{len(processed)} صفحة**. بقيت النسخ الأصلية دون تغيير؛ "
             "التصدير سيستخدم النسخ المعالجة."
         )
@@ -882,7 +883,7 @@ def build_app() -> gr.Blocks:
                 )
             queue_process_btn.click(
                 fn=process_scanner_queue,
-                inputs=[queue_state],
+                inputs=[queue_state, queue_page_select],
                 outputs=[queue_state, queue_preview, queue_status],
             )
             queue_export_btn.click(
