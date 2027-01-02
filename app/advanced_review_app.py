@@ -813,7 +813,84 @@ def build_app() -> gr.Blocks:
             )
 
         # ----------------------------------------------------------------
-        # Tab 2: Batch Process
+        # Tab 2: Multi-page local document queue
+        # ----------------------------------------------------------------
+        with gr.Tab("📚 مستند متعدد الصفحات"):
+            gr.Markdown(
+                "### استيراد وتجميع صفحات المستند\n"
+                "اختر صوراً متعددة أو PDF. يمكنك معاينة الصفحات وإعادة ترتيبها وتدويرها "
+                "وحذفها مؤقتاً ثم استعادتها، قبل المعالجة والتصدير المحلي.\n\n"
+                "**تنبيه:** المعالجة آلية وقد تغيّر مظهر النص أو الأختام؛ احتفظ بالأصل "
+                "وراجع كل صفحة قبل اعتمادها كسجل طبي."
+            )
+            queue_state = gr.State(value=None)
+            queue_files = gr.File(
+                label="📥 الصور أو ملفات PDF",
+                file_count="multiple",
+                file_types=[".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".pdf"],
+                type="filepath",
+            )
+            queue_load_btn = gr.Button("استيراد إلى قائمة الصفحات", variant="primary")
+            with gr.Row():
+                queue_page_select = gr.Dropdown(
+                    label="صفحات المستند — الترتيب الحالي",
+                    choices=[],
+                    value=None,
+                    interactive=True,
+                    scale=2,
+                )
+                queue_preview = gr.Image(
+                    label="معاينة الصفحة المحددة",
+                    type="pil",
+                    elem_classes=["scanner-preview"],
+                    scale=3,
+                )
+            with gr.Row():
+                queue_up_btn = gr.Button("⬆️ للأعلى")
+                queue_down_btn = gr.Button("⬇️ للأسفل")
+                queue_rotate_btn = gr.Button("↻ تدوير 90°")
+                queue_remove_btn = gr.Button("🗑️ إزالة الصفحة")
+                queue_restore_btn = gr.Button("↩️ استعادة آخر محذوفة")
+            queue_process_btn = gr.Button("⚙️ معالجة جميع الصفحات", variant="secondary")
+            queue_export_btn = gr.Button("📄 تصدير PDF", variant="primary")
+            queue_export_file = gr.File(label="ملف PDF الناتج")
+            queue_status = gr.Markdown(elem_classes=["omni-card"])
+
+            queue_load_btn.click(
+                fn=load_scanner_queue,
+                inputs=[queue_files],
+                outputs=[queue_state, queue_page_select, queue_preview, queue_status],
+            )
+            queue_page_select.change(
+                fn=select_scanner_queue_page,
+                inputs=[queue_state, queue_page_select],
+                outputs=[queue_preview],
+            )
+            for button, action in (
+                (queue_up_btn, "up"),
+                (queue_down_btn, "down"),
+                (queue_rotate_btn, "rotate"),
+                (queue_remove_btn, "remove"),
+                (queue_restore_btn, "restore"),
+            ):
+                button.click(
+                    fn=lambda state, selected, op=action: update_scanner_queue(state, selected, op),
+                    inputs=[queue_state, queue_page_select],
+                    outputs=[queue_state, queue_page_select, queue_preview, queue_status],
+                )
+            queue_process_btn.click(
+                fn=process_scanner_queue,
+                inputs=[queue_state],
+                outputs=[queue_state, queue_preview, queue_status],
+            )
+            queue_export_btn.click(
+                fn=export_scanner_queue,
+                inputs=[queue_state],
+                outputs=[queue_export_file, queue_status],
+            )
+
+        # ----------------------------------------------------------------
+        # Tab 3: Batch Process
         # ----------------------------------------------------------------
         with gr.Tab("📦 معالجة دفعية"):
             gr.Markdown("### معالجة مجلد كامل من الصور مع تصدير ZIP/PDF")
