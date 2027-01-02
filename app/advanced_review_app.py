@@ -631,9 +631,9 @@ def load_scanner_queue(files):
 
 
 def update_scanner_queue(state, selected_id, action):
-    if not state or not state.get("pages"):
+    if not state or (not state.get("pages") and action != "restore"):
         return state, gr.update(choices=[], value=None), None, "⚠️ لا توجد صفحات في قائمة العمل."
-    pages = tuple(state["pages"])
+    pages = tuple(state.get("pages", ()))
     removed = list(state.get("removed", ()))
     try:
         current = next((page for page in pages if page.page_id == selected_id), None)
@@ -649,12 +649,14 @@ def update_scanner_queue(state, selected_id, action):
                 for page in pages
             )
         elif action == "remove":
+            removed_index = next(i for i, page in enumerate(pages) if page.page_id == selected_id)
             pages, removed_page = _intake_remove_page(pages, selected_id)
-            removed.append(removed_page)
+            removed.append((removed_index, removed_page))
         elif action == "restore":
             if not removed:
                 raise ValueError("لا توجد صفحة محذوفة لاستعادتها.")
-            pages = _intake_restore_page(pages, removed.pop())
+            removed_index, removed_page = removed.pop()
+            pages = _intake_restore_page(pages, removed_page, index=removed_index)
         else:
             raise ValueError("عملية غير معروفة.")
         state = {**state, "pages": pages, "removed": tuple(removed), "processed": None}
