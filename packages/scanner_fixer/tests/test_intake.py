@@ -56,3 +56,17 @@ def test_rejects_malformed_image(tmp_path):
     malformed.write_bytes(b"not an image")
     with pytest.raises(IntakeError):
         import_sources([malformed])
+
+
+def test_processing_returns_new_pages_without_mutating_imported_sources(tmp_path):
+    source = _write_image(tmp_path / "source.png", "green")
+    batch = import_sources([source])
+    original_pixel = batch.pages[0].image.getpixel((0, 0))
+
+    from scanner_fixer.intake import process_pages
+
+    processed = process_pages(batch.pages, processor=lambda image: image.rotate(90))
+    assert processed[0] is not batch.pages[0]
+    assert processed[0].image.size == (32, 24)
+    assert batch.pages[0].image.getpixel((0, 0)) == original_pixel
+    assert batch.sources[0].sha256 == hashlib.sha256(source.read_bytes()).hexdigest()
