@@ -70,3 +70,37 @@ def test_processing_returns_new_pages_without_mutating_imported_sources(tmp_path
     assert processed[0].image.size == (32, 24)
     assert batch.pages[0].image.getpixel((0, 0)) == original_pixel
     assert batch.sources[0].sha256 == hashlib.sha256(source.read_bytes()).hexdigest()
+
+
+def test_queue_reorder_rotate_remove_and_restore_are_reversible(tmp_path):
+    from scanner_fixer.intake import (
+        remove_page, reorder_page, restore_page, rotate_page,
+    )
+
+    first = _write_image(tmp_path / "first.png", "red")
+    second = _write_image(tmp_path / "second.png", "blue")
+    batch = import_sources([first, second])
+    pages = batch.pages
+
+    moved = reorder_page(pages, pages[1].page_id, -1)
+    assert [page.source_name for page in moved] == ["second.png", "first.png"]
+
+    rotated = rotate_page(moved[0], 90)
+    assert rotated.image.size == (32, 24)
+    assert moved[0].image.size == (24, 32)
+
+    active, removed = remove_page(moved, moved[0].page_id)
+    assert len(active) == 1
+    restored = restore_page(active, removed, index=0)
+    assert [page.page_id for page in restored] == [page.page_id for page in moved]
+
+
+def test_queue_rejects_missing_page_and_duplicate_restore(tmp_path):
+    from scanner_fixer.intake import IntakeError, remove_page, restore_page
+
+    source = _write_image(tmp_path / "one.png", "black")
+    pages = import_sources([source]).pages
+    with pytest.raises(IntakeError):
+        remove_page(pages, "missing")
+    with pytest.raises(IntakeError):
+        restore_page(pages, pages[0])

@@ -40,10 +40,21 @@ try:
     from scanner_fixer.deskew import detect_skew_angle
     from scanner_fixer.crop import auto_crop
     from scanner_fixer.enhance import enhance_for_ocr
+    from scanner_fixer.intake import (
+        import_sources as _intake_import_sources,
+        process_pages as _intake_process_pages,
+        export_pages_pdf as _intake_export_pages_pdf,
+        reorder_page as _intake_reorder_page,
+        rotate_page as _intake_rotate_page,
+        remove_page as _intake_remove_page,
+        restore_page as _intake_restore_page,
+    )
 
     SCANNER_FIXER_AVAILABLE = True
+    SCANNER_INTAKE_AVAILABLE = True
 except ImportError:
     SCANNER_FIXER_AVAILABLE = False
+    SCANNER_INTAKE_AVAILABLE = False
 
 # ---------------------------------------------------------------------------
 # scanner_tab: enhanced scanner UI helpers (manual crop + advanced edges)
@@ -578,6 +589,120 @@ def run_review(
     return fixed_text, fields, recommendation
 
 
+
+
+# ===========================================================================
+# Multi-page scanner queue callbacks (local-only, reversible UI state)
+# ===========================================================================
+def _queue_dropdown_update(state: Optional[dict], selected_id: Optional[str] = None):
+    pages = list((state or {}).get("pages", ()))
+    choices = [
+        (f"{index + 1}. {page.source_name} — صفحة {page.page_number}", page.page_id)
+        for index, page in enumerate(pages)
+    ]
+    if selected_id not in {page.page_id for page in pages}:
+        selected_id = pages[0].page_id if pages else None
+    return gr.update(choices=choices, value=selected_id)
+
+
+def _queue_preview(state: Optional[dict], selected_id: Optional[str]):
+    pages = list((state or {}).get("pages", ()))
+    page = next((item for item in pages if item.page_id == selected_id), None)
+    return page.image.copy() if page is not None else None
+
+
+def load_scanner_queue(files):
+    if not SCANNER_INTAKE_AVAILABLE:
+        return None, gr.update(choices=[], value=None), None, "❌ واجهة الاستيراد غير متاحة؛ تحقق من تثبيت scanner_fixer."
+    if not files:
+        return None, gr.update(choices=[], value=None), None, "⚠️ اختر صورة واحدة أو أكثر أو ملف PDF."
+    paths = [item if isinstance(item, str) else getattr(item, "name", "") for item in files]
+    try:
+        batch = _intake_import_sources(
+            paths, max_file_bytes=20 * 1024 * 1024, max_pages=20,
+            max_pdf_pages=20, max_pixels=10_000_000,
+        )
+        state = {"sources": batch.sources, "pages": batch.pages, "removed": (), "processed": None}
+        selected = batch.pages[0].page_id
+        status = (
+            f"✅ تم استيراد **{len(batch.sources)} مصدر** و**{len(batch.pages)} صفحة**. "
+            "الأصول محفوظة في الذاكرة؛ لم تُعدّل الملفات الأصلية. حدود الجلسة: 20 صفحة إجمالاً، و20 صفحة لكل PDF، و20 MiB لكل ملف، و10 MP لكل صفحة."
+        )
+        return state, _queue_dropdown_update(state, selected), _queue_preview(state, selected), status
+    except Exception as exc:
+        return None, gr.update(choices=[], value=None), None, f"❌ تعذّر الاستيراد: {exc}"
+
+
+def update_scanner_queue(state, selected_id, action):
+    if not state or (not state.get("pages") and action != "restore"):
+        return state, gr.update(choices=[], value=None), None, "⚠️ لا توجد صفحات في قائمة العمل."
+    pages = tuple(state.get("pages", ()))
+    removed = list(state.get("removed", ()))
+    try:
+        current = next((page for page in pages if page.page_id == selected_id), None)
+        if action in {"up", "down", "rotate", "remove"} and current is None:
+            raise ValueError("اختر صفحة صالحة أولاً.")
+        if action == "up":
+            pages = _intake_reorder_page(pages, selected_id, -1)
+        elif action == "down":
+            pages = _intake_reorder_page(pages, selected_id, 1)
+        elif action == "rotate":
+            pages = tuple(
+                _intake_rotate_page(page, 90) if page.page_id == selected_id else page
+                for page in pages
+            )
+        elif action == "remove":
+            removed_index = next(i for i, page in enumerate(pages) if page.page_id == selected_id)
+            pages, removed_page = _intake_remove_page(pages, selected_id)
+            removed.append((removed_index, removed_page))
+        elif action == "restore":
+            if not removed:
+                raise ValueError("لا توجد صفحة محذوفة لاستعادتها.")
+            removed_index, removed_page = removed.pop()
+            pages = _intake_restore_page(pages, removed_page, index=removed_index)
+        else:
+            raise ValueError("عملية غير معروفة.")
+        state = {**state, "pages": pages, "removed": tuple(removed), "processed": None}
+        selected = selected_id if any(page.page_id == selected_id for page in pages) else (
+            pages[0].page_id if pages else None
+        )
+        status = f"📄 الصفحات النشطة: **{len(pages)}** — المحذوفة القابلة للاستعادة: **{len(removed)}**."
+        return state, _queue_dropdown_update(state, selected), _queue_preview(state, selected), status
+    except Exception as exc:
+        return state, _queue_dropdown_update(state, selected_id), _queue_preview(state, selected_id), f"⚠️ {exc}"
+
+
+def select_scanner_queue_page(state, selected_id):
+    return _queue_preview(state, selected_id)
+
+
+def process_scanner_queue(state, selected_id=None):
+    if not state or not state.get("pages"):
+        return state, None, "⚠️ لا توجد صفحات لمعالجتها."
+    try:
+        processed = _intake_process_pages(state["pages"])
+        state = {**state, "processed": processed}
+        preview_id = selected_id if any(page.page_id == selected_id for page in processed) else processed[0].page_id
+        return state, _queue_preview(state, preview_id), (
+            f"✅ تمت معالجة **{len(processed)} صفحة**. بقيت النسخ الأصلية دون تغيير؛ "
+            "التصدير سيستخدم النسخ المعالجة."
+        )
+    except Exception as exc:
+        return state, None, f"❌ فشلت المعالجة: {exc}"
+
+
+def export_scanner_queue(state):
+    if not state or not state.get("pages"):
+        return None, "⚠️ لا توجد صفحات للتصدير."
+    pages = state.get("processed") or state["pages"]
+    try:
+        output = str(Path(tempfile.mkdtemp(prefix="omni_scan_export_")) / "scanned-document.pdf")
+        path = _intake_export_pages_pdf(pages, output)
+        return str(path), f"✅ تم إنشاء PDF محلي من **{len(pages)} صفحة**."
+    except Exception as exc:
+        return None, f"❌ فشل التصدير: {exc}"
+
+
 # ===========================================================================
 # Build the Gradio interface
 # ===========================================================================
@@ -694,7 +819,84 @@ def build_app() -> gr.Blocks:
             )
 
         # ----------------------------------------------------------------
-        # Tab 2: Batch Process
+        # Tab 2: Multi-page local document queue
+        # ----------------------------------------------------------------
+        with gr.Tab("📚 مستند متعدد الصفحات"):
+            gr.Markdown(
+                "### استيراد وتجميع صفحات المستند\n"
+                "اختر صوراً متعددة أو PDF. يمكنك معاينة الصفحات وإعادة ترتيبها وتدويرها "
+                "وحذفها مؤقتاً ثم استعادتها، قبل المعالجة والتصدير المحلي.\n\n"
+                "**تنبيه:** المعالجة آلية وقد تغيّر مظهر النص أو الأختام؛ احتفظ بالأصل "
+                "وراجع كل صفحة قبل اعتمادها كسجل طبي."
+            )
+            queue_state = gr.State(value=None)
+            queue_files = gr.File(
+                label="📥 الصور أو ملفات PDF",
+                file_count="multiple",
+                file_types=[".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".pdf"],
+                type="filepath",
+            )
+            queue_load_btn = gr.Button("استيراد إلى قائمة الصفحات", variant="primary")
+            with gr.Row():
+                queue_page_select = gr.Dropdown(
+                    label="صفحات المستند — الترتيب الحالي",
+                    choices=[],
+                    value=None,
+                    interactive=True,
+                    scale=2,
+                )
+                queue_preview = gr.Image(
+                    label="معاينة الصفحة المحددة",
+                    type="pil",
+                    elem_classes=["scanner-preview"],
+                    scale=3,
+                )
+            with gr.Row():
+                queue_up_btn = gr.Button("⬆️ للأعلى")
+                queue_down_btn = gr.Button("⬇️ للأسفل")
+                queue_rotate_btn = gr.Button("↻ تدوير 90°")
+                queue_remove_btn = gr.Button("🗑️ إزالة الصفحة")
+                queue_restore_btn = gr.Button("↩️ استعادة آخر محذوفة")
+            queue_process_btn = gr.Button("⚙️ معالجة جميع الصفحات", variant="secondary")
+            queue_export_btn = gr.Button("📄 تصدير PDF", variant="primary")
+            queue_export_file = gr.File(label="ملف PDF الناتج")
+            queue_status = gr.Markdown(elem_classes=["omni-card"])
+
+            queue_load_btn.click(
+                fn=load_scanner_queue,
+                inputs=[queue_files],
+                outputs=[queue_state, queue_page_select, queue_preview, queue_status],
+            )
+            queue_page_select.change(
+                fn=select_scanner_queue_page,
+                inputs=[queue_state, queue_page_select],
+                outputs=[queue_preview],
+            )
+            for button, action in (
+                (queue_up_btn, "up"),
+                (queue_down_btn, "down"),
+                (queue_rotate_btn, "rotate"),
+                (queue_remove_btn, "remove"),
+                (queue_restore_btn, "restore"),
+            ):
+                button.click(
+                    fn=lambda state, selected, op=action: update_scanner_queue(state, selected, op),
+                    inputs=[queue_state, queue_page_select],
+                    outputs=[queue_state, queue_page_select, queue_preview, queue_status],
+                )
+            queue_process_btn.click(
+                fn=process_scanner_queue,
+                inputs=[queue_state, queue_page_select],
+                outputs=[queue_state, queue_preview, queue_status],
+            )
+            queue_export_btn.click(
+                fn=export_scanner_queue,
+                inputs=[queue_state],
+                outputs=[queue_export_file, queue_status],
+            )
+
+        # ----------------------------------------------------------------
+        # Tab 3: Batch Process
         # ----------------------------------------------------------------
         with gr.Tab("📦 معالجة دفعية"):
             gr.Markdown("### معالجة مجلد كامل من الصور مع تصدير ZIP/PDF")

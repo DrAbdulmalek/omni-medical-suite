@@ -11,7 +11,11 @@ from .enhance import enhance_for_ocr
 from .enhanced_preprocessor import DocumentPreprocessor as EnhancedPreprocessor
 from .batch_pipeline import BatchProcessor
 from .pdf_ocr_processor import PDFOCRProcessor
-from .intake import IntakeBatch, IntakeError, IntakePage, ImportedSource, export_pages_pdf, import_sources, process_pages
+from .intake import (
+    IntakeBatch, IntakeError, IntakePage, ImportedSource,
+    export_pages_pdf, import_sources, process_pages,
+    reorder_page, rotate_page, remove_page, restore_page,
+)
 
 __version__ = "1.2.0"
 __all__ = [
@@ -31,4 +35,8 @@ __all__ = [
     "import_sources",
     "export_pages_pdf",
     "process_pages",
+    "reorder_page",
+    "rotate_page",
+    "remove_page",
+    "restore_page",
 ]

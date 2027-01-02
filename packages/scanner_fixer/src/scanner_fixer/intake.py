@@ -242,3 +242,57 @@ def process_pages(
             )
         )
     return tuple(processed)
+
+
+def reorder_page(
+    pages: Sequence[IntakePage], page_id: str, offset: int
+) -> tuple[IntakePage, ...]:
+    """Move a page by one or more positions without changing its image."""
+    items = list(pages)
+    if offset == 0:
+        return tuple(items)
+    try:
+        index = next(i for i, page in enumerate(items) if page.page_id == page_id)
+    except StopIteration as exc:
+        raise IntakeError("Selected page is not in the active queue") from exc
+    target = max(0, min(len(items) - 1, index + int(offset)))
+    page = items.pop(index)
+    items.insert(target, page)
+    return tuple(items)
+
+
+def rotate_page(page: IntakePage, degrees_clockwise: int = 90) -> IntakePage:
+    """Return a rotated copy; only right-angle rotations are accepted."""
+    if degrees_clockwise not in {90, 180, 270, -90, -180, -270}:
+        raise ValueError("Rotation must be 90, 180, or 270 degrees")
+    return IntakePage(
+        page_id=page.page_id,
+        source_id=page.source_id,
+        source_name=page.source_name,
+        source_sha256=page.source_sha256,
+        page_number=page.page_number,
+        image=page.image.rotate(-degrees_clockwise, expand=True).copy(),
+    )
+
+
+def remove_page(
+    pages: Sequence[IntakePage], page_id: str
+) -> tuple[tuple[IntakePage, ...], IntakePage]:
+    """Remove one page from the active queue and return it for reversible restore."""
+    items = list(pages)
+    for index, page in enumerate(items):
+        if page.page_id == page_id:
+            return tuple(items[:index] + items[index + 1 :]), page
+    raise IntakeError("Selected page is not in the active queue")
+
+
+def restore_page(
+    pages: Sequence[IntakePage], page: IntakePage, index: int | None = None
+) -> tuple[IntakePage, ...]:
+    """Restore a removed page at its former/selected position."""
+    items = list(pages)
+    if any(item.page_id == page.page_id for item in items):
+        raise IntakeError("Page is already present in the active queue")
+    position = len(items) if index is None else max(0, min(len(items), int(index)))
+    items.insert(position, page)
+    return tuple(items)
