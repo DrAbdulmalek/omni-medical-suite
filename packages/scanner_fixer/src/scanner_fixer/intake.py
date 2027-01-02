@@ -193,3 +193,52 @@ def export_pages_pdf(
         for image in prepared:
             image.close()
     return destination
+
+
+def process_pages(
+    pages: Sequence[IntakePage],
+    *,
+    processor=None,
+) -> tuple[IntakePage, ...]:
+    """Process pages in order, returning new page records and retaining sources.
+
+    By default this delegates to the existing scanner_fixer.fix_scan pipeline.
+    A custom processor may accept and return a PIL image. Input page images are
+    copied before processing; the original imported page and source bytes remain
+    untouched.
+    """
+    if not pages:
+        raise IntakeError("Cannot process an empty page queue")
+
+    if processor is None:
+        import cv2
+        import numpy as np
+        from .pipeline import fix_scan
+
+        def processor(image: Image.Image) -> Image.Image:
+            rgb = np.asarray(image.convert("RGB"))
+            bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+            fixed = fix_scan(bgr)["image"]
+            return Image.fromarray(cv2.cvtColor(fixed, cv2.COLOR_BGR2RGB))
+
+    processed: list[IntakePage] = []
+    for page in pages:
+        try:
+            result = processor(page.image.copy())
+        except Exception as exc:
+            raise IntakeError(f"Page processing failed: {page.page_id}") from exc
+        if not isinstance(result, Image.Image):
+            raise IntakeError("Page processor must return a PIL image")
+        if result.width <= 0 or result.height <= 0 or result.width * result.height > 40_000_000:
+            raise IntakeError("Processed page dimensions exceed the configured pixel limit")
+        processed.append(
+            IntakePage(
+                page_id=page.page_id,
+                source_id=page.source_id,
+                source_name=page.source_name,
+                source_sha256=page.source_sha256,
+                page_number=page.page_number,
+                image=result.convert("RGB").copy(),
+            )
+        )
+    return tuple(processed)
