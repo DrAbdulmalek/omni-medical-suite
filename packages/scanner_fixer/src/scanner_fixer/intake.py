@@ -120,7 +120,7 @@ def import_sources(
             raise IntakeError(f"Cannot read input: {path.name}") from exc
 
         digest = hashlib.sha256(data).hexdigest()
-        source_id = digest[:16]
+        source_id = f"{digest[:12]}-{len(sources) + 1:04d}"
         source = ImportedSource(source_id, path.name, digest, data)
         source_pages = (
             _pdf_pages(data, max_pixels, max_pdf_pages)
